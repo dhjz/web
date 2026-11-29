@@ -12,9 +12,9 @@
   <div id="app" v-cloak>
     <div class="workbench">
       <header class="titlebar">
-        <div class="titlebar-left"><span class="app-icon">📄</span><strong>PDF 工作台</strong><span class="title-sep"></span><span class="muted">本地离线 · 文件不上传</span></div>
+        <div class="titlebar-left"><span class="app-icon">📄</span><strong>PDF 工作台</strong><span class="title-sep"></span><span class="muted titlebar-sub">本地离线 · 文件不上传</span></div>
         <div class="titlebar-right">
-          <button class="tiny-btn" @click="openHttpLoad" title="从 HTTP 地址加载 PDF 二进制数据">🌐 从 HTTP 加载 PDF（二进制）</button>
+          <button class="tiny-btn" @click="openHttpLoad" title="从 HTTP 地址加载 PDF 二进制数据"><span class="http-label-full">🌐 从 HTTP 加载 PDF（二进制）</span><span class="http-label-short">🌐 HTTP 加载</span></button>
           <span class="badge" :class="badgeClass">{{ statsText }}</span>
           <button class="icon-btn" @click="toggleTheme" :title="dark?'切换浅色':'切换深色'">{{ dark ? '☀️' : '🌙' }}</button>
         </div>
@@ -177,11 +177,11 @@
             <div v-if="dialog.outputs.length && hasImageOutputs(dialog.outputs)" class="result-gallery">
               <div v-for="(o,i) in dialog.outputs.filter(isImageOut)" :key="i" class="gallery-card">
                 <img :src="outputUrl(o)" :alt="o.name" draggable="false" @click="previewOut(o)" />
-                <div class="gallery-meta"><span class="file-name" :title="o.name">{{o.name}}</span><small class="muted">{{fmtSize(o.bytes.length)}}<template v-if="imageDimension(o)"> · {{imageDimension(o).width}} × {{imageDimension(o).height}}</template><template v-if="compressionInfo(o)"> · 压缩 {{ratioText(compressionInfo(o).ratio)}}（省 {{fmtSize(compressionInfo(o).saved)}}）</template><template v-if="imageStats(o)"> · 图片 {{imageStats(o).compressed}}/{{imageStats(o).total}} 张</template></small><div class="out-actions"><button v-if="!isZipOut(o)" class="btn-sm" @click="previewOut(o)">👁 预览</button><button v-if="!isZipOut(o)" class="btn-sm" @click="outputToInput(o)">↳ 输入</button><button class="btn-sm primary" @click="downloadOut(o)">⬇ 下载</button></div></div>
+                <div class="gallery-meta"><span class="file-name" :title="o.name">{{o.name}}</span><small class="muted">{{fmtSize(o.bytes.length)}}<template v-if="imageDimension(o)"> · {{imageDimension(o).width}} × {{imageDimension(o).height}}</template><template v-if="compressionInfo(o)"> · 压缩 {{ratioText(compressionInfo(o).ratio)}}（省 {{fmtSize(compressionInfo(o).saved)}}）</template><template v-if="imageStats(o)"> · 图片 {{imageStats(o).compressed}}/{{imageStats(o).total}} 张</template></small><div class="out-actions"><button v-if="!isZipOut(o)" class="btn-sm" @click="previewOut(o)">👁 预览</button><button v-if="!isZipOut(o)" class="btn-sm" @click="outputToInput(o)">输入</button><button class="btn-sm primary" @click="downloadOut(o)">下载</button></div></div>
               </div>
             </div>
             <div v-if="dialog.outputs.length" class="result-list">
-              <div v-for="(o,i) in (hasImageOutputs(dialog.outputs) ? dialog.outputs.filter(o => !isImageOut(o)) : dialog.outputs)" :key="i" class="result-row"><span class="file-ext pdf">📄</span><span class="file-meta"><span class="file-name">{{o.name}}</span><small class="muted">{{fmtSize(o.bytes.length)}}<template v-if="compressionInfo(o)"> · 压缩 {{ratioText(compressionInfo(o).ratio)}}（省 {{fmtSize(compressionInfo(o).saved)}}）</template><template v-if="imageStats(o)"> · 图片 {{imageStats(o).compressed}}/{{imageStats(o).total}} 张</template></small></span><div class="out-actions"><button v-if="!isZipOut(o)" class="btn-sm" @click="previewOut(o)">👁 预览</button><button v-if="!isZipOut(o)" class="btn-sm" @click="outputToInput(o)">↳ 输入</button><button class="btn-sm primary" @click="downloadOut(o)">⬇ 下载</button></div></div>
+              <div v-for="(o,i) in (hasImageOutputs(dialog.outputs) ? dialog.outputs.filter(o => !isImageOut(o)) : dialog.outputs)" :key="i" class="result-row"><span class="file-ext pdf">📄</span><span class="file-meta"><span class="file-name">{{o.name}}</span><small class="muted">{{fmtSize(o.bytes.length)}}<template v-if="compressionInfo(o)"> · 压缩 {{ratioText(compressionInfo(o).ratio)}}（省 {{fmtSize(compressionInfo(o).saved)}}）</template><template v-if="imageStats(o)"> · 图片 {{imageStats(o).compressed}}/{{imageStats(o).total}} 张</template></small></span><div class="out-actions"><button v-if="!isZipOut(o)" class="btn-sm" @click="previewOut(o)">👁 预览</button><button v-if="!isZipOut(o)" class="btn-sm" @click="outputToInput(o)">输入</button><button class="btn-sm primary" @click="downloadOut(o)">下载</button></div></div>
             </div>
             <div v-if="!dialog.outputs.length" class="muted">任务没有产生输出文件。</div>
           </template>
@@ -193,7 +193,7 @@
           </template>
           <template v-else-if="dialog.type==='preview'">
             <div v-if="dialog.preview.kind==='image'">
-              <div class="preview-toolbar"><span class="muted small">滚轮以鼠标位置为中心缩放 · 按住拖动平移 · 1:1 切换原大小</span><button class="btn-sm" @click="toggleImageZoom">{{imageZoom.mode==='fit'?'1:1':'适合屏幕'}}</button></div>
+              <div class="preview-toolbar"><div class="preview-zoom"><button class="btn-sm" title="缩小" aria-label="缩小" @click="stepImageZoom(0.8)">−</button><button class="btn-sm" title="放大" aria-label="放大" @click="stepImageZoom(1.25)">＋</button></div><div class="preview-zoom-range"><input type="range" min="20" max="300" step="1" :value="Math.round(imageZoom.scale*100)" aria-label="缩放比例" @input="setImageZoomPercent($event.target.value)" /><span class="range-val">{{ Math.round(imageZoom.scale*100) }}%</span></div><button class="btn-sm" @click="toggleImageZoom">{{imageZoom.mode==='fit'?'1:1':'适合屏幕'}}</button></div>
               <div class="preview-image-stage" @wheel="onImageWheel" @pointerdown="onImagePointerDown" @pointermove="onImagePointerMove" @pointerup="onImagePointerUp" @pointercancel="onImagePointerUp"><img :src="dialog.preview.url" :alt="dialog.title" draggable="false" @load="dialog.preview.onLoad && dialog.preview.onLoad()" /></div>
             </div>
             <div v-else-if="dialog.preview.kind==='pdf'" class="preview-pdf">
@@ -204,7 +204,8 @@
         </div>
         <div class="modal-foot">
           <button class="btn" @click="closeDialog">{{dialog.type==='detail'?'关闭':dialog.type==='preview'?'返回':'取消'}}</button>
-          <button v-if="dialog.type==='params'" class="btn primary-btn" @click="confirmParams">确定添加任务</button>
+          <button v-if="dialog.type==='params'" class="btn primary-btn" @click="confirmParams(false)">确定</button>
+          <button v-if="dialog.type==='params'" class="btn primary-btn" @click="confirmParams(true)">确定并执行</button>
           <button v-if="dialog.type==='http'" class="btn primary-btn" @click="loadHttpPdf">加载 PDF</button>
         </div>
       </div>

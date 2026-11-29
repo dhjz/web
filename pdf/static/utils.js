@@ -87,9 +87,18 @@
       return supportsCustomFont(cjk, text) ? cjk : base;
     } catch (e) { return base; }
   }
-  async function getPageCount(bytes) {
-    try { return (await PDFLib.PDFDocument.load(bytes, { throwOnInvalidObject:false })).getPageCount(); }
-    catch (e) { return null; }
+  async function getPageCount(bytes, password) {
+    try {
+      const opts = password ? { password, ignoreEncryption:true, throwOnInvalidObject:false } : { throwOnInvalidObject:false };
+      return (await PDFLib.PDFDocument.load(bytes, opts)).getPageCount();
+    } catch (e) {
+      try {
+        const pdfjs = await import('./pdfjs.js');
+        pdfjs.GlobalWorkerOptions.workerSrc = './pdf.worker.min.js';
+        const pdf = await pdfjs.getDocument({ data: bytes.slice(), password: password || undefined, cMapUrl: await getPdfCMapUrl(), cMapPacked: true, useSystemFonts: true, disableFontFace: true, isEvalSupported: false }).promise;
+        return pdf.numPages;
+      } catch (_) { return null; }
+    }
   }
   function parseRange(input, n) {
     const out = [];
@@ -261,6 +270,51 @@
     const bin = atob(data.split(',')[1] || '');
     return Uint8Array.from(bin, ch => ch.charCodeAt(0));
   }
+  const LONG_IMAGE_MAX_SIDE = 60000;
+  const LONG_IMAGE_MAX_PIXELS = 100000000;
+  function createLongCanvas(width, height) {
+    const dimensionError = () => new Error(`长图尺寸超过浏览器限制（${width}×${height}），请降低 DPI、缩小固定宽度或缩小页码范围`);
+    if (!width || !height || width > LONG_IMAGE_MAX_SIDE || height > LONG_IMAGE_MAX_SIDE || width * height > LONG_IMAGE_MAX_PIXELS) throw dimensionError();
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || canvas.width !== width || canvas.height !== height) throw dimensionError();
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
+    return { canvas, ctx };
+  }
+  async function renderLongImage(bytes, scale, password, opts) {
+    const settings = opts || {};
+    const outputWidth = Math.max(0, Math.floor(Number(settings.outputWidth) || 0));
+    let width = outputWidth || 0;
+    let composite = null; let ctx = null; let usedHeight = 0;
+    const ensureCanvas = (requiredHeight) => {
+      if (composite && requiredHeight <= composite.height) return;
+      const capacity = composite ? Math.max(requiredHeight, Math.ceil(composite.height * 1.5)) : Math.max(1024, requiredHeight);
+      const next = createLongCanvas(width, capacity);
+      if (composite) next.ctx.drawImage(composite, 0, 0);
+      composite = next.canvas; ctx = next.ctx;
+    };
+    await renderPages(bytes, scale, password, {
+      ...(settings.pages && settings.pages.length ? { pages: settings.pages } : {}),
+      onPage: async (canvas, pageNo, pageTotal) => {
+        if (!width) width = canvas.width;
+        let pageCanvas = canvas;
+        if (canvas.width !== width) pageCanvas = resizeCanvasToWidth(canvas, width);
+        const rowHeight = Math.max(1, Math.round(pageCanvas.height * width / pageCanvas.width));
+        ensureCanvas(usedHeight + rowHeight);
+        ctx.drawImage(pageCanvas, 0, usedHeight, width, rowHeight);
+        if (pageCanvas !== canvas) { pageCanvas.width = 0; pageCanvas.height = 0; }
+        usedHeight += rowHeight;
+        if (typeof settings.onProgress === 'function') settings.onProgress(pageNo, pageTotal);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    });
+    if (!composite || !usedHeight) throw new Error('没有可输出的页面');
+    const final = createLongCanvas(width, usedHeight);
+    final.ctx.drawImage(composite, 0, 0, width, usedHeight, 0, 0, width, usedHeight);
+    composite.width = 0; composite.height = 0;
+    return { canvas: final.canvas, width, height: usedHeight };
+  }
   async function extractText(bytes, password) {
     const pdfjs = await import('./pdfjs.js');
     pdfjs.GlobalWorkerOptions.workerSrc = './pdf.worker.min.js';
@@ -274,6 +328,10 @@
     { name: 'merge', title: '合并 PDF', desc: '将多个 PDF 合并为一个文档', icon: '📚', cat: 'Edit' },
     { name: 'split', title: '拆分 PDF', desc: '提取指定页面或页码范围', icon: '✂️', cat: 'Edit' },
     { name: 'compress', title: '压缩 PDF', desc: '压缩文件体积便于分享', icon: '⚡', cat: 'Optimize' },
+    { name: 'pdf-to-image', title: 'PDF 转图片', desc: '导出 JPG / PNG', icon: '🖼️', cat: 'Convert' },
+    { name: 'merge-long-image', title: '合并长图', desc: '每个 PDF 拼成一张长图，打包 ZIP', icon: '🧵', cat: 'Convert' },
+    { name: 'image-to-pdf', title: '图片转 PDF', desc: '将图片合成 PDF', icon: '📷', cat: 'Convert' },
+    { name: 'extract-images', title: '提取图片', desc: '提取 PDF 内嵌图片', icon: '🖼️', cat: 'Convert' },
     { name: 'protect', title: '加密 PDF', desc: '使用密码保护文档', icon: '🔒', cat: 'Secure' },
     { name: 'unlock', title: '解除密码', desc: '移除 PDF 密码', icon: '🔓', cat: 'Secure' },
     { name: 'rotate', title: '旋转 PDF', desc: '永久修正页面方向', icon: '🔄', cat: 'Edit' },
@@ -285,13 +343,10 @@
     { name: 'metadata', title: '元数据', desc: '编辑文档属性', icon: '🏷️', cat: 'Secure' },
     { name: 'signature', title: '签名', desc: '添加电子签名', icon: '✍️', cat: 'Edit' },
     { name: 'grayscale', title: '灰度转换', desc: '转为黑白页面', icon: '🎨', cat: 'Optimize' },
-    { name: 'pdf-to-image', title: 'PDF 转图片', desc: '导出 JPG / PNG', icon: '🖼️', cat: 'Convert' },
-    { name: 'image-to-pdf', title: '图片转 PDF', desc: '将图片合成 PDF', icon: '📷', cat: 'Convert' },
-    { name: 'extract-images', title: '提取图片', desc: '提取 PDF 内嵌图片', icon: '🖼️', cat: 'Convert' },
     { name: 'pdf-to-text', title: 'PDF 转文字', desc: '提取文档纯文本', icon: '📄', cat: 'Convert' },
     { name: 'repair', title: '修复 PDF', desc: '尝试修复损坏文档', icon: '🔧', cat: 'Optimize' },
   ];
-  window.PdfCore = { store, toast, errMsg, readFile, readHttpPdf, buildHttpProxyUrl, DEFAULT_HTTP_PROXY, fileToDataUrl, download, loadPdf, cjkFont, textFont, getPageCount, parseRange, parseRangeGroups, parseOrder, parsePartialOrder, renderPages, resizeCanvasToWidth, canvasToBytes, extractText, TOOLS, PDFLib };
+  window.PdfCore = { store, toast, errMsg, readFile, readHttpPdf, buildHttpProxyUrl, DEFAULT_HTTP_PROXY, fileToDataUrl, download, loadPdf, cjkFont, textFont, getPageCount, parseRange, parseRangeGroups, parseOrder, parsePartialOrder, renderPages, resizeCanvasToWidth, canvasToBytes, renderLongImage, extractText, TOOLS, PDFLib };
 
   // UPNG needs pako.deflate; without it the encoder would silently fall back to Canvas.
   function upngReady() { return !!(window.UPNG && window.UPNG.encode && window.pako && window.pako.deflate); }

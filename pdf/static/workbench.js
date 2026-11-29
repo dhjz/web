@@ -7,7 +7,7 @@
   const uid = () => Math.random().toString(36).slice(2, 10);
   function renameTaskOutput(o, f, tool, oi, total) {
     if (!f) return o;
-    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名', grayscale:'灰度', 'pdf-to-image':'转图片', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
     const ext = o.name.split('.').pop();
     const base = (f.name.replace(/\.[^.]+$/, '') || f.name) + '_' + (titles[tool]||tool);
     const seqPad = Math.max(2, String(total).length);
@@ -64,15 +64,25 @@
                       { key:'jpgQuality', label:'JPG 质量（%）', type:'range', def:80, min:1, max:100, unit:'%', showIf:{key:'format',value:'jpg'} },
                       { key:'useJsquash', label:'使用 jSquash 编码 JPG', type:'check', def:true, hint:'使用 jSquash 编码 JPG（体积更小）', showIf:{key:'format',value:'jpg'} },
                       { key:'useUpng', label:'UPNG.js 压缩（无损，体积更小）', type:'check', def:true, hint:'使用 UPNG.js 压缩（无损，体积更小）', showIf:{key:'format',value:'png'} },
-                      { key:'outputMode', label:'输出方式', type:'select', def:'zip', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
+                      { key:'outputMode', label:'输出方式', type:'select', def:'separate', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
                       PASSWORD ],
+    'merge-long-image': [ { key:'dpi', label:'质量（DPI 50-500）', type:'select', def:'150', options:[{value:'72',label:'72 · 草稿'},{value:'150',label:'150 · 标准'},{value:'300',label:'300 · 打印'},{value:'custom',label:'自定义'}] },
+                          { key:'pages', label:'页码范围（每个 PDF 各生成一张长图；例：1, 3-5, odd, even, all；留空=全部）', type:'text', def:'', placeholder:'1, 3-5, odd, even, all' },
+                          { key:'dpiCustom', label:'自定义 DPI', type:'numberRange', def:150, min:50, max:500, step:1, unit:'DPI', showIf:{key:'dpi',value:'custom'} },
+                          { key:'outputWidth', label:'固定输出宽度（像素，0=按首页宽度）', type:'number', def:0, min:0, max:10000, step:1, hint:'0 表示按 DPI 自动，并以首页宽度作为整张长图的统一宽度；填写数值则所有页面缩放到该宽度，可能放大。' },
+                          { key:'format', label:'图片格式', type:'select', def:'jpg', options:[{value:'jpg',label:'JPG'},{value:'png',label:'PNG'}] },
+                          { key:'jpgQuality', label:'JPG 质量（%）', type:'range', def:80, min:1, max:100, unit:'%', showIf:{key:'format',value:'jpg'} },
+                          { key:'useJsquash', label:'使用 jSquash 编码 JPG', type:'check', def:true, hint:'使用 jSquash 编码 JPG（体积更小）', showIf:{key:'format',value:'jpg'} },
+                          { key:'useUpng', label:'UPNG.js 压缩（无损，体积更小）', type:'check', def:true, hint:'使用 UPNG.js 压缩（无损，体积更小）', showIf:{key:'format',value:'png'} },
+                          { key:'outputMode', label:'输出方式', type:'select', def:'separate', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
+                          { ...PASSWORD, hint:'多个 PDF 使用同一密码；留空表示未加密' } ],
     'image-to-pdf': [],
     'extract-images': [ { key:'format', label:'图片格式', type:'select', def:'png', options:[{value:'png',label:'PNG'},{value:'jpg',label:'JPG'}] },
                         { key:'jpgQuality', label:'JPG 质量（%）', type:'range', def:80, min:1, max:100, unit:'%', showIf:{key:'format',value:'jpg'} },
                         { key:'useJsquash', label:'使用 jSquash 编码 JPG', type:'check', def:true, hint:'使用 jSquash 编码 JPG（体积更小）', showIf:{key:'format',value:'jpg'} },
                         { key:'useUpng', label:'UPNG.js 压缩（无损，体积更小）', type:'check', def:true, hint:'使用 UPNG.js 压缩（无损，体积更小）', showIf:{key:'format',value:'png'} },
                         { key:'maxWidth', label:'最大宽度（像素，0 表示不限制）', type:'number', def:0, min:0, max:10000, step:1 },
-                        { key:'outputMode', label:'输出方式', type:'select', def:'zip', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
+                        { key:'outputMode', label:'输出方式', type:'select', def:'separate', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
                         PASSWORD ],
     'pdf-to-text': [ { key:'extractionMode', label:'提取模式', type:'select', def:'text', options:[{value:'text',label:'文本提取'},{value:'ocr',label:'深度 OCR（占用较多 CPU）'}] }, PASSWORD ],
     repair: [ PASSWORD ],
@@ -94,7 +104,7 @@
       const dialogStack = ref([]);
       const watermarkPreview = ref({ url:'', loading:false, error:'', seq:0, bytes:[] });
       const imageZoom = ref({ mode:'fit', fit:1, scale:1, native:1, panning:false });
-      const imagePan = { active:false, pointerId:null, startX:0, startY:0, left:0, top:0 };
+      const imagePan = { active:false, pointerId:null, startX:0, startY:0, left:0, top:0, pointers:new Map(), pinch:null };
       const sorts = [ {key:'manual',label:'手动'}, {key:'name',label:'名称'}, {key:'size',label:'大小'}, {key:'time',label:'修改时间'} ];
       const fileInput = ref(null);
 
@@ -435,20 +445,27 @@
         watermarkPreview.value.seq++;
         if (watermarkPreview.value.url) { URL.revokeObjectURL(watermarkPreview.value.url); watermarkPreview.value.url=''; }
       }
-      function confirmParams() {
+      function confirmParams(runNow) {
         const d=dialog.value;
         if (!d.payload.files.length) { d.error='请先选择文件'; return; }
         if (d.payload.tool==='protect') {
           if (!d.form.password) { d.error='请输入新密码'; return; }
           if (d.form.password!==d.form.confirmPassword) { d.error='两次输入的密码不一致'; return; }
         }
-        const task = { id: d.payload.editId||uid(), tool:d.payload.tool, params:{...d.form}, fileNames:d.payload.files.map(f=>f.name), status:'queued', progress:0, error:'', outputs:[], time:new Date().toLocaleString('zh-CN'), _files:d.payload.files.map(f=>({name:f.name,bytes:new Uint8Array(f.bytes)})) };
-        if (d.payload.editId) { const i=tasks.value.findIndex(t=>t.id===d.payload.editId); if (i>=0) tasks.value.splice(i,1,task); }
+        const editId=d.payload.editId;
+        const task = { id: editId||uid(), tool:d.payload.tool, params:{...d.form}, fileNames:d.payload.files.map(f=>f.name), status:'queued', progress:0, error:'', outputs:[], time:new Date().toLocaleString('zh-CN'), _files:d.payload.files.map(f=>({name:f.name,bytes:new Uint8Array(f.bytes)})) };
+        if (editId) { const i=tasks.value.findIndex(t=>t.id===editId); if (i>=0) tasks.value.splice(i,1,task); }
         else tasks.value.push(task);
-        closeDialog(); C.toast(d.payload.editId?'任务已更新':'任务已添加到右侧');
+        closeDialog();
+        C.toast(runNow ? (editId?'任务已更新并执行':'任务已添加并执行') : (editId?'任务已更新':'任务已添加到右侧'));
+        if (runNow) startTask(task);
       }
       function removeTask(id) { tasks.value=tasks.value.filter(t=>t.id!==id); }
-      function startTask(t) { if (t.status==='running') return; runTask(t, snapshotFiles(t)); }
+      function startTask(t) {
+        const task = tasks.value.find(x => x.id === t.id) || t;
+        if (task.status==='running') return;
+        runTask(task, snapshotFiles(task));
+      }
       function startAll() { runnable.value.slice().forEach(t => runTask(t, snapshotFiles(t))); }
       function snapshotFiles(task) {
         const fs = task._files || []; task._files=null;
@@ -460,7 +477,7 @@
         try {
           const fs = fsOverride || await taskFiles(task);
           const results = [];
-          const multi = fs.length>1 && task.tool!=='merge' && task.tool!=='image-to-pdf';
+          const multi = fs.length>1 && task.tool!=='merge' && task.tool!=='image-to-pdf' && task.tool!=='merge-long-image';
           const groups = multi ? fs.map(f=>({ files:[f], label:true })) : (fs.length ? [{files:fs,label:false}] : []);
           for (let g=0; g<groups.length; g++) {
             const group = groups[g];
@@ -486,9 +503,9 @@
       async function execute(tool, fs, p, tick) {
         const bytes0=fs[0].bytes; const pwd=p.unlockPassword||undefined;
         const load = (bytes) => PDFLib.PDFDocument.load(bytes, pwd ? { password:pwd, ignoreEncryption:true } : { throwOnInvalidObject:false });
-        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名', grayscale:'灰度', 'pdf-to-image':'转图片', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
         const baseName = (f) => f.name.replace(/\.[^.]+$/, '') || f.name;
-        const saveName = (ext, f=fs[0]) => tool==='merge' ? `合并.${ext}` : `${baseName(f)}_${toolTitles[tool]||tool}.${ext}`;
+        const saveName = (ext, f=fs[0]) => tool==='merge' ? `合并.${ext}` : tool==='merge-long-image' ? (fs.length>1 ? `合并长图.${ext}` : `${baseName(f)}_合并长图.${ext}`) : `${baseName(f)}_${toolTitles[tool]||tool}.${ext}`;
         tick(20);
         if (tool==='merge') {
           if (fs.length<2) throw new Error('合并至少需要 2 个 PDF');
@@ -642,6 +659,52 @@
           const bytes = pwd ? await window.PdfEncrypt.decryptPDF(bytes0, pwd) : bytes0.slice();
           const doc=await PDFLib.PDFDocument.load(bytes,{throwOnInvalidObject:false}); tick(80); return [{name:saveName('pdf'),bytes:await doc.save({useObjectStreams:true})}];
         }
+        if (tool==='merge-long-image') {
+          const dpi=Math.max(50,Math.min(500,Number(p.dpi==='custom'?p.dpiCustom:p.dpi)||150));
+          const fmt=p.format==='png'?'png':'jpg'; const ext=fmt==='png'?'png':'jpg';
+          const quality=Math.max(1,Math.min(100,Number(p.jpgQuality)||80))/100;
+          const useJsquash=fmt==='jpg' && !!p.useJsquash;
+          const useUpng=fmt==='png' && !!p.useUpng;
+          const outputWidth=Math.max(0,Math.floor(Number(p.outputWidth)||0));
+          const pagesText=String(p.pages||'').trim();
+          const zip=new JSZip(); const out=[]; const usedNames=new Set();
+          for (let fi=0;fi<fs.length;fi++) {
+            const f=fs[fi];
+            const count=await C.getPageCount(f.bytes,pwd);
+            let pages;
+            if (pagesText) {
+              pages=count ? C.parseRange(pagesText,count) : [];
+              if (!pages.length) throw new Error(`文件「${f.name}」没有匹配的页码：${pagesText}`);
+            }
+            let canvas=null;
+            try {
+              const rendered=await C.renderLongImage(f.bytes,dpi/72,pwd,{
+                ...(pages ? {pages} : {}),
+                outputWidth,
+                onProgress:(pageNo,pageTotal)=>tick(20+Math.round(70*((fi+(pageTotal?pageNo/pageTotal:0))/fs.length)))
+              });
+              canvas=rendered.canvas;
+              const imgBytes=useUpng
+                ? await C.canvasToBytes(canvas,fmt,{upng:true})
+                : await C.canvasToBytes(canvas,fmt,{quality,useJsquash});
+              const base=baseName(f);
+              let entryName=`${base}_长图.${ext}`;
+              if (usedNames.has(entryName)) {
+                let seq=2;
+                while (usedNames.has(`${base}_长图-${seq}.${ext}`)) seq++;
+                entryName=`${base}_长图-${seq}.${ext}`;
+              }
+              usedNames.add(entryName);
+              out.push({name:entryName,bytes:imgBytes,width:rendered.width,height:rendered.height});
+              if (p.outputMode!=='separate') zip.file(entryName,imgBytes);
+            } finally {
+              if (canvas) { canvas.width=0; canvas.height=0; }
+            }
+          }
+          tick(95);
+          if (p.outputMode==='separate') return out;
+          return [{name:saveName('zip'),bytes:await zip.generateAsync({type:'uint8array'})}];
+        }
         if (tool==='pdf-to-image' || tool==='extract-images') {
           if (tool==='pdf-to-image') {
             const dpi=Math.max(50,Math.min(500,Number(p.dpi==='custom'?p.dpiCustom:p.dpi)||150));
@@ -765,7 +828,7 @@
       }
       function syncPreviewZoom(next) {
         imageZoom.value = { mode:'fit', fit:1, scale:1, native:1, panning:false };
-        imagePan.active = false; imagePan.pointerId = null;
+        imagePan.active = false; imagePan.pointerId = null; imagePan.pointers.clear(); imagePan.pinch = null;
         if (!next || !next.show || next.type !== 'preview' || next.preview.kind !== 'image') return;
         const apply = () => {
           const stage = document.querySelector('.preview-image-stage');
@@ -808,6 +871,33 @@
           applyImageZoom(img, stage, z.fit);
         }
       }
+      function stepImageZoom(factor) {
+        const stage = document.querySelector('.preview-image-stage');
+        const img = stage && stage.querySelector('img');
+        if (!img || !img.naturalWidth) return;
+        const z = imageZoom.value;
+        const oldFactor = z.scale;
+        const nextFactor = Math.min(3, Math.max(0.05, oldFactor * Number(factor)));
+        if (!Number.isFinite(nextFactor) || Math.abs(nextFactor - oldFactor) < 0.0001) return;
+        z.scale = nextFactor;
+        z.mode = 'custom';
+        const sr = stage.getBoundingClientRect();
+        applyImageZoom(img, stage, nextFactor, { x: sr.left + sr.width / 2, y: sr.top + sr.height / 2 });
+      }
+      function setImageZoomPercent(percent) {
+        const raw = Number(percent);
+        if (!Number.isFinite(raw)) return;
+        const stage = document.querySelector('.preview-image-stage');
+        const img = stage && stage.querySelector('img');
+        if (!img || !img.naturalWidth) return;
+        const z = imageZoom.value;
+        const factor = Math.min(3, Math.max(0.2, raw / 100));
+        if (Math.abs(factor - z.scale) < 0.0001) return;
+        z.scale = factor;
+        z.mode = Math.abs(factor - z.fit) < 0.005 ? 'fit' : 'custom';
+        const sr = stage.getBoundingClientRect();
+        applyImageZoom(img, stage, factor, { x: sr.left + sr.width / 2, y: sr.top + sr.height / 2 });
+      }
       function onImagePointerDown(e) {
         if (!dialog.value.show || dialog.value.type !== 'preview' || dialog.value.preview.kind !== 'image') return;
         const stage = e.currentTarget.closest('.preview-image-stage');
@@ -815,6 +905,16 @@
         if (!img || !img.naturalWidth) return;
         e.preventDefault();
         try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        imagePan.pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+        if (imagePan.pointers.size >= 2) {
+          imagePan.active = false;
+          imagePan.pinch = null;
+          const pts = [...imagePan.pointers.values()];
+          const distance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (distance > 0) imagePan.pinch = { distance, scale:imageZoom.value.scale };
+          imageZoom.value.panning = false;
+          return;
+        }
         imagePan.active = true;
         imagePan.pointerId = e.pointerId;
         imagePan.startX = e.clientX;
@@ -824,18 +924,53 @@
         imageZoom.value.panning = true;
       }
       function onImagePointerMove(e) {
-        if (!imagePan.active || e.pointerId !== imagePan.pointerId) return;
+        if (!imagePan.pointers.has(e.pointerId)) return;
         const stage = e.currentTarget.closest('.preview-image-stage');
         const img = stage && stage.querySelector('img');
         if (!img) return;
         e.preventDefault();
+        imagePan.pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+        if (imagePan.pointers.size >= 2 && imagePan.pinch) {
+          const pts = [...imagePan.pointers.values()];
+          const distance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (!distance || !imagePan.pinch.distance) return;
+          const z = imageZoom.value;
+          const factor = Math.min(3, Math.max(0.05, imagePan.pinch.scale * distance / imagePan.pinch.distance));
+          z.scale = factor;
+          z.mode = Math.abs(factor - z.fit) < 0.005 ? 'fit' : 'custom';
+          applyImageZoom(img, stage, factor, { x:(pts[0].x + pts[1].x) / 2, y:(pts[0].y + pts[1].y) / 2 });
+          return;
+        }
+        if (!imagePan.active || e.pointerId !== imagePan.pointerId) return;
         img.style.left = `${imagePan.left + e.clientX - imagePan.startX}px`;
         img.style.top = `${imagePan.top + e.clientY - imagePan.startY}px`;
       }
       function onImagePointerUp(e) {
-        if (!imagePan.active || (e.pointerId != null && e.pointerId !== imagePan.pointerId)) return;
+        if (!imagePan.pointers.has(e.pointerId)) return;
         const stage = document.querySelector('.preview-image-stage');
         if (stage && e.pointerId != null) { try { stage.releasePointerCapture(e.pointerId); } catch (_) {} }
+        imagePan.pointers.delete(e.pointerId);
+        if (imagePan.pointers.size >= 2) {
+          const pts = [...imagePan.pointers.values()];
+          const distance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          imagePan.pinch = distance > 0 ? { distance, scale:imageZoom.value.scale } : null;
+          imagePan.active = false;
+          imageZoom.value.panning = false;
+          return;
+        }
+        imagePan.pinch = null;
+        if (imagePan.pointers.size === 1) {
+          const [id, pt] = [...imagePan.pointers.entries()][0];
+          const img = stage && stage.querySelector('img');
+          imagePan.active = true;
+          imagePan.pointerId = id;
+          imagePan.startX = pt.x;
+          imagePan.startY = pt.y;
+          imagePan.left = img ? (parseFloat(img.style.left) || 0) : 0;
+          imagePan.top = img ? (parseFloat(img.style.top) || 0) : 0;
+          imageZoom.value.panning = true;
+          return;
+        }
         imagePan.active = false;
         imagePan.pointerId = null;
         imageZoom.value.panning = false;
@@ -905,7 +1040,7 @@
       return { dark, files, selected, keyword, category, sortKey, dragOver, tasks, dialog, sorts, tools:C.TOOLS, toolOf,
         visibleFiles, selectedFiles, orderedFiles, runnable, runningCount, statsText, badgeClass, fmtSize, fmtTime, extLabel, extClass, statusText,
         addFiles, pickFiles, openHttpLoad, loadHttpPdf, onDrop, onBodyDragOver, onBodyDragLeave, onBodyDrop, removeFile, clearFiles, toggleSelect, toggleSelectAll, resetFilters, dragFileId, manualOrder, onFileDragArm, onFileDragStart, onFileDragOver, onFileDragLeave, onFileDrop, onFileDragEnd, moveFileByOrder, canUse, openTool, editTask, closeDialog, confirmParams,
-        removeTask, startTask, startAll, runTask, openDetail, setParam, commitParam, clampParam, watermarkTextMatrix, downloadOut, outputUrl, isZipOut, isPdfOut, isTextOut, previewOut, previewFile, outputToInput, isImageOut, hasImageOutputs, paramVisible, toggleTheme, compressionInfo, imageStats, imageDimension, ratioText, watermarkPreview, refreshWatermarkPreview, imageZoom, onImageWheel, toggleImageZoom, onImagePointerDown, onImagePointerMove, onImagePointerUp };
+        removeTask, startTask, startAll, runTask, openDetail, setParam, commitParam, clampParam, watermarkTextMatrix, downloadOut, outputUrl, isZipOut, isPdfOut, isTextOut, previewOut, previewFile, outputToInput, isImageOut, hasImageOutputs, paramVisible, toggleTheme, compressionInfo, imageStats, imageDimension, ratioText, watermarkPreview, refreshWatermarkPreview, imageZoom, onImageWheel, toggleImageZoom, stepImageZoom, setImageZoomPercent, onImagePointerDown, onImagePointerMove, onImagePointerUp };
     },
   };
   createApp(App).mount('#app');
