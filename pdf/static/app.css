@@ -19,7 +19,7 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .icon-btn { width:32px; height:32px; border:1px solid var(--line); border-radius:8px; background:var(--surface); display:grid; place-items:center }
 .small-btn { width:28px; height:28px }
 .workspace { flex:1; display:flex; min-height:0; padding:10px; gap:10px }
-.left-pane { flex:0 0 60%; max-width:60%; display:flex; flex-direction:column; gap:10px; min-height:0 }
+.left-pane { flex:0 0 64%; max-width:64%; display:flex; flex-direction:column; gap:10px; min-height:0 }
 .right-pane { flex:1; display:flex; flex-direction:column; min-height:0 }
 .pane { background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); display:flex; flex-direction:column; min-height:0; overflow:hidden }
 .file-pane { flex:1 1 58% }
@@ -61,13 +61,13 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .row-x:hover { background:var(--warn); color:#fff }
 .hint-empty { text-align:center; color:var(--muted); padding:24px 0; font-size:12px }
 .tool-grid { flex:1; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; padding:10px 12px; align-content:start }
-.tool-tile { display:flex; align-items:center; gap:8px; padding:9px; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:8px; transition:.12s; min-height:54px }
+.tool-tile { display:flex; align-items:center; gap:8px; padding:6px 9px; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:8px; transition:.12s; min-height:48px }
 .tool-tile:hover:not(:disabled) { border-color:var(--accent); box-shadow:var(--shadow); transform:translateY(-1px) }
 .tool-tile.disabled { opacity:.7; background:var(--surface-2) }
 .tool-ico { font-size:18px; flex:0 0 24px; text-align:center }
-.tool-txt { display:flex; flex-direction:column; min-width:0 }
-.tool-txt b { font-size:12px }
-.tool-txt small { font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.tool-txt { display:flex; flex-direction:column; min-width:0; gap: 3px; }
+.tool-txt b { font-size:13px }
+.tool-txt small { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .task-list { flex:1; overflow:auto; padding:10px 12px; display:flex; flex-direction:column; gap:10px }
 .task-card { background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--muted); border-radius:8px; padding:10px 12px; box-shadow:var(--shadow) }
 .task-card.st-running { border-left-color:var(--accent) }
