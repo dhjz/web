@@ -26,14 +26,15 @@
               <span class="pane-title">📁 文件列表</span>
               <span class="muted small hide-sm" v-if="files.length">按列表顺序处理 · {{ files.length }} 个文件</span>
               <span class="flex1"></span>
-              <button class="tiny-btn" @click="pickFiles" title="上传文件">＋ 添加</button>
+              <button class="tiny-btn" @click="pickFiles" title="上传文件">＋ 文件</button>
+              <button class="tiny-btn" @click="openTextComposer" title="手动输入文本生成临时 txt 文件">＋ 文本</button>
               <button class="tiny-btn" @click="clearFiles" :disabled="!files.length" title="清空文件列表">清空</button>
             </div>
             <div class="dropzone" :class="{over:dragOver}"
                  @click="pickFiles" @dragover.prevent="dragOver=true" @dragleave.prevent="dragOver=false" @drop.prevent="onDrop">
               <div class="dz-icon">📂</div>
               <div>上传 / 拖拽文件到这里，或 <span class="link-btn">浏览</span></div>
-              <div class="muted small">仅支持 PDF 和图片 · 支持整个窗口粘贴（Ctrl+V） · 可多选</div>
+              <div class="muted small">支持 PDF、图片和文本/代码文件 · 支持整个窗口粘贴（Ctrl+V） · 可多选</div>
             </div>
             <div class="file-tools">
               <select v-model="category" class="mini-select">
@@ -237,6 +238,14 @@
             </div>
             <div v-if="!dialog.outputs.length" class="muted">任务没有产生输出文件。</div>
           </template>
+          <template v-else-if="dialog.type==='textComposer'">
+            <div class="text-composer">
+              <div class="field"><label>文件名</label><input type="text" v-model="dialog.form.name" placeholder="新建文本.txt" /></div>
+              <div class="field"><label>文本内容</label><textarea v-model="dialog.form.text" rows="16" placeholder="在这里输入文本或代码，确定后会生成临时 .txt 文件加入左侧列表"></textarea></div>
+              <div class="muted small">生成的文件可直接用于「文本转PDF」工具。</div>
+              <div v-if="dialog.error" class="err">{{ dialog.error }}</div>
+            </div>
+          </template>
           <template v-else-if="dialog.type==='http'">
             <div class="field"><label>PDF 地址（HTTP/HTTPS）</label><input type="text" v-model="dialog.form.url" placeholder="https://example.com/path/file.pdf" @keyup.enter="loadHttpPdf" /></div>
             <div class="checkline" style="margin-bottom:10px"><input id="http-use-proxy" type="checkbox" v-model="dialog.form.useProxy" /><label for="http-use-proxy" style="margin:0">使用代理加载（解决跨域）</label></div>
@@ -259,6 +268,7 @@
           <button v-if="dialog.type==='params'" class="btn primary-btn" @click="confirmParams(false)">确定</button>
           <button v-if="dialog.type==='params'" class="btn primary-btn" @click="confirmParams(true)">确定并执行</button>
           <button v-if="dialog.type==='http'" class="btn primary-btn" @click="loadHttpPdf">加载 PDF</button>
+          <button v-if="dialog.type==='textComposer'" class="btn primary-btn" @click="confirmTextComposer">生成临时文件</button>
         </div>
       </div>
     </div>

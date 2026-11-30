@@ -52,6 +52,7 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .file-ext { width:36px; height:22px; flex:0 0 36px; border-radius:4px; display:grid; place-items:center; font-size:9px; font-weight:900; color:#fff; background:#64748b }
 .file-ext.pdf { background:#dc2626 }
 .file-ext.img { background:#0891b2 }
+.file-ext.text { background:#7c3aed }
 .file-ext.other { background:#64748b }
 .file-meta { display:flex; flex-direction:column; min-width:0; flex:1 }
 .file-name { font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -120,6 +121,7 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .range-val { min-width:54px; text-align:right; font-size:13px; font-weight:700; color:var(--text) }
 .checkline { display:flex; align-items:center; gap:8px; font-size:12px }
 .field-hint { margin-top:5px; font-size:11px; line-height:1.5; color:var(--muted); word-break:break-word }
+.text-composer textarea { min-height:46vh; font-family:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace; font-size:12px; line-height:1.6 }
 .param-file { background:var(--surface-2); padding:8px 10px; border-radius:7px; font-size:12px; margin-bottom:14px; word-break:break-all }
 .result-list { display:flex; flex-direction:column; gap:8px }
 .result-row { display:flex; align-items:center; gap:10px; padding:8px; border:1px solid var(--line); border-radius:7px }

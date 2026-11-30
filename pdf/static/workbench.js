@@ -5,9 +5,16 @@
   const PDFLib = window.PDFLib;
   const degrees = PDFLib.degrees || (v => v);
   const uid = () => Math.random().toString(36).slice(2, 10);
+  // 可当作纯文本读取的后缀：文本、配置、标记语言和常见源代码。
+  const TEXT_EXTS = ['TXT','TEXT','MD','MARKDOWN','CSV','TSV','LOG','JSON','JSONL','NDJSON','XML','YAML','YML','TOML','INI','CONF','CFG','ENV','PROPERTIES','RST','ADOC','SQL',
+    'README','LICENSE','GITIGNORE','MAKEFILE','DOCKERFILE',
+    'JS','MJS','CJS','JSX','TS','TSX','VUE','SVELTE','HTML','HTM','CSS','SCSS','SASS','LESS','STYL',
+    'PY','PYW','IPYNB','JAVA','KT','KTS','SCALA','GROOVY','C','H','CPP','HPP','CC','HH','CXX','HXX','CS','GO','RS','PHP','RB','PL','PM','SWIFT','M','MM','DART','LUA','R','JL','SH','BASH','ZSH','FISH','PS1','BAT','CMD','VBS','GRADLE','MAKE','MK','DOCKERFILE'];
+  const IMAGE_EXTS = ['PNG','JPG','JPEG','GIF','WEBP','BMP'];
+  const isTextExt = ext => TEXT_EXTS.includes(String(ext || '').toUpperCase());
   function renameTaskOutput(o, f, tool, oi, total) {
     if (!f) return o;
-    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'text-to-pdf':'文本转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
     const ext = o.name.split('.').pop();
     const base = (f.name.replace(/\.[^.]+$/, '') || f.name) + '_' + (titles[tool]||tool);
     const seqPad = Math.max(2, String(total).length);
@@ -90,6 +97,12 @@
                           { key:'outputMode', label:'输出方式', type:'select', def:'separate', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
                           { ...PASSWORD, hint:'多个 PDF 使用同一密码；留空表示未加密' } ],
     'image-to-pdf': [],
+    'text-to-pdf': [ { key:'mode', label:'输出方式', type:'select', def:'print', options:[{value:'print',label:'浏览器打印（排版最忠实，需手动另存为 PDF）'},{value:'image',label:'图片版 PDF（不可复制，直接生成文件）'},{value:'text',label:'文本版 PDF（可复制，直接生成文件）'}] },
+                     { key:'custom', label:'开启自定义排版（减少页数）', type:'check', def:false },
+                     { key:'trimBlankLines', label:'删除空行', type:'check', def:false, hint:'勾选后自动移除纯空白行' },
+                     { key:'fontSize', label:'字号（pt）', type:'number', def:10, min:5, max:72, step:0.5, showIf:{key:'custom',value:true} },
+                     { key:'lineHeight', label:'行高（倍数）', type:'number', def:1.3, min:1, max:4, step:0.1, showIf:{key:'custom',value:true} },
+                     { key:'margin', label:'页边距（mm）', type:'number', def:5, min:0, max:50, step:1, showIf:{key:'custom',value:true} } ],
     'extract-images': [ { key:'format', label:'图片格式', type:'select', def:'png', options:[{value:'png',label:'PNG'},{value:'jpg',label:'JPG'}] },
                         { key:'jpgQuality', label:'JPG 质量（%）', type:'range', def:80, min:1, max:100, unit:'%', showIf:{key:'format',value:'jpg'} },
                         { key:'useJsquash', label:'使用 jSquash 编码 JPG', type:'check', def:true, hint:'使用 jSquash 编码 JPG（体积更小）', showIf:{key:'format',value:'jpg'} },
@@ -102,7 +115,8 @@
   };
   // 工具支持的文件类型：pdf 工具需 PDF，图片工具需图片
   function accepts(t) {
-    if (t.name === 'image-to-pdf') return ['PNG','JPG','JPEG','GIF','WEBP','BMP'];
+    if (t.name === 'image-to-pdf') return IMAGE_EXTS;
+    if (t.name === 'text-to-pdf') return TEXT_EXTS;
     return ['PDF'];
   }
 
@@ -597,12 +611,158 @@
       });
       function base64ToBytes(value) {
         const clean = String(value || '').replace(/^data:[^,]*,/, '').replace(/\s/g, '');
-        if (!clean) throw new Error('图片签名数据为空');
+        if (!clean) throw new Error('图片数据为空');
         let bin;
-        try { bin = atob(clean); } catch (e) { throw new Error('图片签名数据无效'); }
+        try { bin = atob(clean); } catch (e) { throw new Error('图片数据无效'); }
         const out = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
         return out;
+      }
+      function decodeTextBytes(bytes) {
+        try { return new TextDecoder('utf-8').decode(new Uint8Array(bytes)); }
+        catch (e) { return new TextDecoder().decode(new Uint8Array(bytes)); }
+      }
+      function wrapTextByWidth(text, maxWidth, measure) {
+        const out = [];
+        for (const raw of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+          const line = raw.replace(/\t/g, '    ');
+          if (!line) { out.push(''); continue; }
+          let current = '';
+          for (const ch of line) {
+            if (current && measure(current + ch) > maxWidth) { out.push(current); current = ch; }
+            else current += ch;
+          }
+          out.push(current);
+        }
+        return out;
+      }
+      const glyphIdCache = new Map();
+      function fontGlyphId(font, ch) {
+        const key = font.name + ':' + ch;
+        if (glyphIdCache.has(key)) return glyphIdCache.get(key);
+        let id = null;
+        try {
+          const fk = font.embedder && font.embedder.font;
+          if (fk && fk.glyphsForString) id = fk.glyphsForString(ch)[0].id;
+        } catch (e) {}
+        glyphIdCache.set(key, id);
+        return id;
+      }
+      function pickFontForChar(ch, fonts) {
+        if (fontGlyphId(fonts.cjk, ch) !== 0) return fonts.cjk;
+        return fonts.ascii;
+      }
+      function safeTextWidth(fonts, text, size) {
+        let w = 0;
+        for (const ch of text) {
+          if (ch === ' ' || ch === '\t') { w += size * 0.35; continue; }
+          const font = pickFontForChar(ch, fonts);
+          try { w += font.widthOfTextAtSize(ch, size); } catch (e) { w += size * 0.6; }
+        }
+        return w;
+      }
+      function drawPdfTextSafe(page, fonts, text, opts) {
+        let x = opts.x;
+        for (const ch of text) {
+          if (ch === ' ' || ch === '\t') { x += opts.size * 0.35; continue; }
+          const font = pickFontForChar(ch, fonts);
+          try {
+            page.drawText(ch, { ...opts, font, x });
+            x += font.widthOfTextAtSize(ch, opts.size);
+          } catch (e) {
+            try { page.drawText('?', { ...opts, font:fonts.ascii, x }); } catch (_) {}
+            x += opts.size * 0.6;
+          }
+        }
+      }
+      async function buildTextPdf(text, p) {
+        const custom = !!p.custom;
+        const size = custom ? Math.max(5, Number(p.fontSize) || 10) : 12;
+        const lineHeight = custom ? Math.max(1, Number(p.lineHeight) || 1.3) : 1.6;
+        const marginMm = custom ? Math.max(0, Number(p.margin) || 5) : 20;
+        const doc = await PDFLib.PDFDocument.create();
+        let cjk;
+        try { cjk = await C.cjkFont(doc); }
+        catch (e) { cjk = await doc.embedFont(PDFLib.StandardFonts.Helvetica); }
+        const ascii = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+        const fonts = { cjk, ascii };
+        const W = 595.28, H = 841.89, margin = marginMm * 72 / 25.4, leading = size * lineHeight;
+        const lines = wrapTextByWidth(text, Math.max(30, W - 2 * margin), s => safeTextWidth(fonts, s, size));
+        let page = null, y = 0;
+        const addPage = () => { page = doc.addPage([W, H]); y = H - margin - size; };
+        if (!lines.length) addPage();
+        for (const line of lines) {
+          if (!page || y < margin) addPage();
+          drawPdfTextSafe(page, fonts, line, { x:margin, y, size, color:PDFLib.rgb(0, 0, 0) });
+          y -= leading;
+        }
+        return await doc.save({ useObjectStreams:true });
+      }
+      async function buildImagePdf(text, p) {
+        const custom = !!p.custom;
+        const size = custom ? Math.max(5, Number(p.fontSize) || 10) : 12;
+        const lineHeight = custom ? Math.max(1, Number(p.lineHeight) || 1.3) : 1.8;
+        const marginMm = custom ? Math.max(0, Number(p.margin) || 5) : 15;
+        const scale = 2;
+        const W = 595.28, H = 841.89;
+        const Wpx = Math.round(W * scale), Hpx = Math.round(H * scale);
+        const marginPx = marginMm * 72 / 25.4 * scale;
+        const sizePx = size * scale, leadingPx = sizePx * lineHeight;
+        const fontFamily = '"Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+        const probe = document.createElement('canvas').getContext('2d');
+        probe.font = `${sizePx}px ${fontFamily}`;
+        const lines = wrapTextByWidth(text, Math.max(60, Wpx - 2 * marginPx), s => probe.measureText(s).width);
+        const perPage = Math.max(1, Math.floor((Hpx - 2 * marginPx) / leadingPx));
+        const pageCount = Math.max(1, Math.ceil(lines.length / perPage));
+        const doc = await PDFLib.PDFDocument.create();
+        for (let i = 0; i < pageCount; i++) {
+          const c = document.createElement('canvas');
+          c.width = Wpx; c.height = Hpx;
+          const g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, Wpx, Hpx);
+          g.font = `${sizePx}px ${fontFamily}`;
+          g.fillStyle = '#000'; g.textBaseline = 'top';
+          let y = marginPx;
+          for (const line of lines.slice(i * perPage, (i + 1) * perPage)) { g.fillText(line, marginPx, y); y += leadingPx; }
+          const img = await doc.embedPng(base64ToBytes(c.toDataURL('image/png').split(',')[1] || ''));
+          const pg = doc.addPage([W, H]);
+          pg.drawImage(img, { x:0, y:0, width:W, height:H });
+          c.width = 0; c.height = 0;
+        }
+        return await doc.save({ useObjectStreams:true });
+      }
+      function openTextPrintWindow(text, p) {
+        const custom = !!p.custom;
+        const size = custom ? Math.max(5, Number(p.fontSize) || 10) : 12;
+        const lineHeight = custom ? Math.max(1, Number(p.lineHeight) || 1.3) : 1.8;
+        const rawMargin = Number(p.margin);
+        const marginMm = Number.isFinite(rawMargin) ? Math.max(0, rawMargin) : (custom ? 5 : 20);
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+        document.body.appendChild(iframe);
+        const win = iframe.contentWindow;
+        const doc = win.document;
+        doc.open();
+        doc.write('<!doctype html><html><head><meta charset="utf-8"><title>文本转PDF · 打印</title><style>'
+          + '@page{margin:0}'
+          + `body{margin:0;padding:${marginMm}mm;background:#fff;color:#000;font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif}`
+          + `#content{white-space:pre-wrap;overflow-wrap:break-word;word-break:break-word;font-size:${size}pt;line-height:${lineHeight}}`
+          + '</style></head><body><div id="content"></div></body></html>');
+        doc.close();
+        doc.getElementById('content').textContent = text;
+        let done = false;
+        const cleanup = () => {
+          if (done) return;
+          done = true;
+          try { win.removeEventListener('afterprint', cleanup); } catch (e) {}
+          setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 1000);
+        };
+        try { win.addEventListener('afterprint', cleanup); } catch (e) {}
+        setTimeout(cleanup, 60000);
+        setTimeout(() => { try { win.focus(); win.print(); } catch (e) { cleanup(); } }, 200);
+        C.toast('已调用浏览器打印，请在打印对话框中另存为 PDF');
+        return true;
       }
       function signaturePageNumbers(text, total) {
         const raw = String(text || '').trim();
@@ -639,8 +799,8 @@
       function fmtSize(n) { if (!n) return '0 B'; const u=['B','KB','MB','GB']; let i=0; while(n>=1024 && i<3){n/=1024;i++;} return n.toFixed(i?1:0)+' '+u[i]; }
       function fmtTime(ts) { try { return new Date(ts).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); } catch(e){ return ''; } }
       function extLabel(name) { const e=(name.split('.').pop()||'').toLowerCase(); return e.toUpperCase().slice(0,4)||'FILE'; }
-      function extClass(name) { const e=extLabel(name); return e==='PDF'?'pdf':['PNG','JPG','JPEG','GIF','WEBP','BMP'].includes(e)?'img':'other'; }
-      function kindOf(name) { const e=extLabel(name); return e==='PDF'?'pdf':['PNG','JPG','JPEG','GIF','WEBP','BMP'].includes(e)?'image':['TXT','MD','CSV','JSON'].includes(e)?'text':'other'; }
+      function extClass(name) { const e=extLabel(name); return e==='PDF'?'pdf':IMAGE_EXTS.includes(e)?'img':isTextExt(e)?'text':'other'; }
+      function kindOf(name) { const e=extLabel(name); return e==='PDF'?'pdf':IMAGE_EXTS.includes(e)?'image':isTextExt(e)?'text':'other'; }
       function statusText(s) { return {queued:'待运行',running:'运行中',done:'完成',error:'失败'}[s]||s; }
 
       function kindOfFile(f) {
@@ -648,7 +808,8 @@
         const mime = String(f.type || '').toLowerCase();
         const ext = (String(f.name || '').split('.').pop() || '').toLowerCase();
         if (mime === 'application/pdf' || ext === 'pdf') return 'pdf';
-        if (mime.startsWith('image/') || ['png','jpg','jpeg','gif','webp','bmp'].includes(ext)) return 'image';
+        if (mime.startsWith('image/') || IMAGE_EXTS.includes(ext.toUpperCase())) return 'image';
+        if (mime.startsWith('text/') || isTextExt(ext)) return 'text';
         return 'other';
       }
       function addFiles(list) {
@@ -670,17 +831,36 @@
             .catch(() => { C.toast('读取失败：'+f.name); });
         }
         if (added) C.toast(`已添加 ${added} 个文件`);
-        if (skipped) C.toast(`已跳过 ${skipped} 个不支持的文件，仅支持 PDF 和图片`);
+        if (skipped) C.toast(`已跳过 ${skipped} 个不支持的文件，仅支持 PDF、图片和文本/代码文件`);
       }
       function pickFiles() {
         const i = document.createElement('input');
         i.type='file'; i.multiple=true;
-        i.accept='.pdf,.png,.jpg,.jpeg,.gif,.webp,.bmp,application/pdf,image/*';
+        i.accept=['.pdf',...IMAGE_EXTS.map(e=>'.'+e.toLowerCase()),...TEXT_EXTS.map(e=>'.'+e.toLowerCase()),'application/pdf','image/*','text/*'].join(',');
         i.onchange=()=>i.files&&i.files.length&&addFiles(Array.from(i.files));
         i.click();
       }
       function openHttpLoad() {
         openOverlay({show:true,type:'http',title:'🌐 从 HTTP 加载 PDF（二进制）',params:[],form:{url:'',useProxy:false},payload:{files:[]},error:'',outputs:[],wide:false});
+      }
+      function openTextComposer() {
+        openOverlay({show:true,type:'textComposer',title:'📝 输入文本生成临时文件',params:[],form:{name:'新建文本.txt',text:''},payload:{files:[]},error:'',outputs:[],wide:false});
+      }
+      function confirmTextComposer() {
+        const d=dialog.value; d.error='';
+        const text=String(d.form.text||'');
+        if (!text.trim()) { d.error='请输入文本内容'; return; }
+        let name=String(d.form.name||'').trim()||'新建文本.txt';
+        if (!/\.[^.]+$/.test(name)) name += '.txt';
+        const base=name.replace(/\.[^.]+$/,'')||'新建文本';
+        let candidate=name, i=2;
+        while (files.value.some(f=>f.name===candidate)) candidate=`${base}-${i++}.txt`;
+        const bytes=Array.from(new TextEncoder().encode(text));
+        const file={id:uid(),name:candidate,size:bytes.length,time:Date.now(),kind:'text',bytes};
+        files.value.push(file);
+        const sel=new Set(selected.value); sel.add(file.id); selected.value=sel;
+        closeDialog();
+        C.toast(`已添加临时文本：${candidate}`);
       }
       async function loadHttpPdf() {
         const d=dialog.value; d.error='';
@@ -823,7 +1003,7 @@
       async function execute(tool, fs, p, tick) {
         const bytes0=fs[0].bytes; const pwd=p.unlockPassword||undefined;
         const load = (bytes) => PDFLib.PDFDocument.load(bytes, pwd ? { password:pwd, ignoreEncryption:true } : { throwOnInvalidObject:false });
-        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'text-to-pdf':'文本转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
         const baseName = (f) => f.name.replace(/\.[^.]+$/, '') || f.name;
         const saveName = (ext, f=fs[0]) => tool==='merge' ? `合并.${ext}` : tool==='merge-long-image' ? (fs.length>1 ? `合并长图.${ext}` : `${baseName(f)}_合并长图.${ext}`) : `${baseName(f)}_${toolTitles[tool]||tool}.${ext}`;
         tick(20);
@@ -934,6 +1114,18 @@
             }
           });
           return [{name:saveName('pdf'),bytes:await out.save()}];
+        }
+        if (tool==='text-to-pdf') {
+          let text = decodeTextBytes(fs[0].bytes);
+          if (p.trimBlankLines) text = text.split(/\r?\n/).filter(line => line.trim() !== '').join('\n');
+          if (p.mode === 'print') {
+            openTextPrintWindow(text, p);
+            tick(90);
+            return [];
+          }
+          const bytes = p.mode === 'image' ? await buildImagePdf(text, p) : await buildTextPdf(text, p);
+          tick(90);
+          return [{ name:saveName('pdf'), bytes }];
         }
         if (tool==='page-numbers' || tool==='watermark' || tool==='signature') {
           const doc=await load(bytes0);
@@ -1389,7 +1581,7 @@
 
       return { dark, files, selected, keyword, category, dragOver, tasks, dialog, tools:C.TOOLS, toolOf,
         visibleFiles, selectedFiles, orderedFiles, runnable, runningCount, statsText, badgeClass, modalClass, fmtSize, fmtTime, extLabel, extClass, statusText,
-        addFiles, pickFiles, openHttpLoad, loadHttpPdf, onDrop, onBodyDragOver, onBodyDragLeave, onBodyDrop, removeFile, clearFiles, toggleSelect, toggleSelectAll, resetFilters, moveFileUp, moveFileDown, canUse, openTool, editTask, closeDialog, confirmParams,
+        addFiles, pickFiles, openTextComposer, confirmTextComposer, openHttpLoad, loadHttpPdf, onDrop, onBodyDragOver, onBodyDragLeave, onBodyDrop, removeFile, clearFiles, toggleSelect, toggleSelectAll, resetFilters, moveFileUp, moveFileDown, canUse, openTool, editTask, closeDialog, confirmParams,
         removeTask, startTask, startAll, runTask, openDetail, setParam, commitParam, clampParam, watermarkTextMatrix, downloadOut, outputUrl, isZipOut, isPdfOut, isTextOut, previewOut, previewFile, outputToInput, isImageOut, hasImageOutputs, paramVisible, toggleTheme, compressionInfo, imageStats, imageDimension, ratioText, watermarkPreview, refreshWatermarkPreview, signatureStage, signaturePage, signatureCanvas, signatureHandleStyle, signaturePageWrapStyle, signaturePageStyle, signaturePageSize, signatureBackground, refreshSignatureBackground, signatureImageUrl, onSignatureImageSelect, clearSignatureImage, onSignatureDragStart, onSignatureDragMove, onSignatureDragEnd, onSignaturePagePointerDown, onSignatureStageWheel, resetSignaturePosition, nudgeSignature, signatureFastNudge, imageZoom, onImageWheel, toggleImageZoom, stepImageZoom, setImageZoomPercent, onImagePointerDown, onImagePointerMove, onImagePointerUp };
     },
   };

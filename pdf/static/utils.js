@@ -344,6 +344,7 @@
     { name: 'signature', title: '签名或印章', desc: '添加文字签名或图片印章', icon: '✍️', cat: 'Edit' },
     { name: 'grayscale', title: '灰度转换', desc: '转为黑白页面', icon: '🎨', cat: 'Optimize' },
     { name: 'pdf-to-text', title: 'PDF 转文字', desc: '提取文档纯文本', icon: '📄', cat: 'Convert' },
+    { name: 'text-to-pdf', title: '文本转PDF', desc: '文本/代码转文本版或图片版 PDF', icon: '📝', cat: 'Convert' },
     { name: 'repair', title: '修复 PDF', desc: '尝试修复损坏文档', icon: '🔧', cat: 'Optimize' },
   ];
   window.PdfCore = { store, toast, errMsg, readFile, readHttpPdf, buildHttpProxyUrl, DEFAULT_HTTP_PROXY, fileToDataUrl, download, loadPdf, cjkFont, textFont, getPageCount, parseRange, parseRangeGroups, parseOrder, parsePartialOrder, renderPages, resizeCanvasToWidth, canvasToBytes, renderLongImage, extractText, TOOLS, PDFLib };
