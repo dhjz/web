@@ -98,23 +98,16 @@
       const dark = ref(document.documentElement.classList.contains('dark'));
       const files = ref([]);
       const selected = ref(new Set());
-      const keyword = ref(''); const category = ref('all'); const sortKey = ref('manual'); const dragOver = ref(false); const dragFileId = ref(''); const manualOrder = ref('');
+      const keyword = ref(''); const category = ref('all'); const dragOver = ref(false);
       const tasks = ref([]);
       const dialog = ref({ show:false, type:'', title:'', params:[], form:{}, payload:{files:[]}, error:'', outputs:[], wide:false });
       const dialogStack = ref([]);
       const watermarkPreview = ref({ url:'', loading:false, error:'', seq:0, bytes:[] });
       const imageZoom = ref({ mode:'fit', fit:1, scale:1, native:1, panning:false });
       const imagePan = { active:false, pointerId:null, startX:0, startY:0, left:0, top:0, pointers:new Map(), pinch:null };
-      const sorts = [ {key:'manual',label:'手动'}, {key:'name',label:'名称'}, {key:'size',label:'大小'}, {key:'time',label:'修改时间'} ];
       const fileInput = ref(null);
 
-      const visibleFiles = computed(() => {
-        let list = files.value.filter(f => (category.value==='all' || f.kind===category.value) && f.name.toLowerCase().includes(keyword.value.toLowerCase()));
-        if (sortKey.value !== 'manual') {
-          list = [...list].sort((a,b) => sortKey.value==='size' ? b.size-a.size : sortKey.value==='time' ? b.time-a.time : a.name.localeCompare(b.name));
-        }
-        return list;
-      });
+      const visibleFiles = computed(() => files.value.filter(f => (category.value==='all' || f.kind===category.value) && f.name.toLowerCase().includes(keyword.value.toLowerCase())));
       const selectedFiles = computed(() => files.value.filter(f => selected.value.has(f.id)));
       const runnable = computed(() => tasks.value.filter(t => t.status==='queued' || t.status==='error'));
       const runningCount = computed(() => tasks.value.filter(t => t.status==='running').length);
@@ -321,86 +314,19 @@
       function removeFile(id) { files.value = files.value.filter(f=>f.id!==id); selected.value.delete(id); }
       function clearFiles() { files.value=[]; selected.value.clear(); C.toast('文件列表已清空'); }
       function toggleSelect(id) { const s=new Set(selected.value); s.has(id)?s.delete(id):s.add(id); selected.value=s; }
-      function setFileOrder(orderedIds) {
-        const rank = new Map(orderedIds.map((id, i) => [id, i]));
-        files.value = [...files.value].sort((a,b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+      function moveFile(id, delta) {
+        const list = visibleFiles.value;
+        const from = list.findIndex(f => f.id === id);
+        const to = from + delta;
+        if (from < 0 || to < 0 || to >= list.length) return;
+        const next = files.value.slice();
+        const i = next.findIndex(f => f.id === list[from].id);
+        const j = next.findIndex(f => f.id === list[to].id);
+        [next[i], next[j]] = [next[j], next[i]];
+        files.value = next;
       }
-      let armedDrag = null;
-      const ROW_DRAG_TYPE = 'application/x-pdf-tool-file-row';
-      function clearDragHints() {
-        document.querySelectorAll('.file-row.drag-target').forEach(el => el.classList.remove('drag-target'));
-      }
-      function isRowDrag(e) {
-        const types = Array.from(e.dataTransfer && e.dataTransfer.types || []);
-        return types.includes(ROW_DRAG_TYPE) || !!dragFileId.value;
-      }
-      function onFileDragArm(e, id) {
-        if (e.button !== 0) return;
-        armedDrag = { id, x: e.clientX, y: e.clientY };
-      }
-      function onFileDragStart(e, id) {
-        const armed = armedDrag && armedDrag.id === id;
-        armedDrag = null;
-        if (!armed) { e.preventDefault(); return; }
-        dragFileId.value = id;
-        sortKey.value = 'manual';
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData(ROW_DRAG_TYPE, id);
-      }
-      function onFileDragOver(e) {
-        if (!isRowDrag(e)) return;
-        const target = e.currentTarget.closest('.file-row');
-        if (!target || dragFileId.value === target.dataset.fileId) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        clearDragHints();
-        target.classList.add('drag-target');
-      }
-      function onFileDragLeave(e) {
-        const target = e.currentTarget.closest('.file-row');
-        if (!target) return;
-        const next = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('.file-row') : null;
-        if (next !== target) target.classList.remove('drag-target');
-      }
-      function onFileDrop(e, id) {
-        if (!isRowDrag(e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        clearDragHints();
-        const fromId = dragFileId.value || e.dataTransfer.getData(ROW_DRAG_TYPE);
-        dragFileId.value = '';
-        armedDrag = null;
-        if (!fromId || fromId === id) return;
-        const next = visibleFiles.value.map(f => f.id);
-        const from = next.indexOf(fromId);
-        if (from < 0 || !next.includes(id)) return;
-        const rect = e.currentTarget.getBoundingClientRect();
-        const insertAfter = e.clientY > rect.top + rect.height / 2;
-        next.splice(from, 1);
-        const targetIndex = next.indexOf(id);
-        next.splice(targetIndex + (insertAfter ? 1 : 0), 0, fromId);
-        setFileOrder(next);
-      }
-      function onFileDragEnd() {
-        dragFileId.value = '';
-        armedDrag = null;
-        clearDragHints();
-      }
-      function moveFileByOrder() {
-        const target = Number(manualOrder.value);
-        if (!Number.isInteger(target) || target < 1 || target > visibleFiles.value.length) { C.toast(`请输入 1 到 ${visibleFiles.value.length} 之间的序号`); return; }
-        if (!selected.value.size) { C.toast('请先选择要移动的文件'); return; }
-        const next = visibleFiles.value.map(f => f.id);
-        const moving = new Set(next.filter(id => selected.value.has(id)));
-        if (!moving.size) { C.toast('选中的文件不在当前列表里'); return; }
-        const rest = next.filter(id => !moving.has(id));
-        const to = Math.min(target - 1, rest.length);
-        rest.splice(to, 0, ...next.filter(id => moving.has(id)));
-        setFileOrder(rest);
-        manualOrder.value = '';
-        C.toast(`已移动到第 ${to + 1} 位`);
-      }
+      function moveFileUp(id) { moveFile(id, -1); }
+      function moveFileDown(id) { moveFile(id, 1); }
       function toggleSelectAll() { const ids=visibleFiles.value.map(f=>f.id); selected.value = selected.value.size===ids.length ? new Set() : new Set(ids); }
       function resetFilters() { keyword.value=''; category.value='all'; }
 
@@ -1037,9 +963,9 @@
       onMounted(()=>{ window.addEventListener('paste',onKey); window.addEventListener('keydown',onKey); window.addEventListener('dragover',onBodyDragOver); window.addEventListener('dragleave',onBodyDragLeave); window.addEventListener('drop',onBodyDrop); });
       onUnmounted(()=>{ window.removeEventListener('paste',onKey); window.removeEventListener('keydown',onKey); window.removeEventListener('dragover',onBodyDragOver); window.removeEventListener('dragleave',onBodyDragLeave); window.removeEventListener('drop',onBodyDrop); });
 
-      return { dark, files, selected, keyword, category, sortKey, dragOver, tasks, dialog, sorts, tools:C.TOOLS, toolOf,
+      return { dark, files, selected, keyword, category, dragOver, tasks, dialog, tools:C.TOOLS, toolOf,
         visibleFiles, selectedFiles, orderedFiles, runnable, runningCount, statsText, badgeClass, fmtSize, fmtTime, extLabel, extClass, statusText,
-        addFiles, pickFiles, openHttpLoad, loadHttpPdf, onDrop, onBodyDragOver, onBodyDragLeave, onBodyDrop, removeFile, clearFiles, toggleSelect, toggleSelectAll, resetFilters, dragFileId, manualOrder, onFileDragArm, onFileDragStart, onFileDragOver, onFileDragLeave, onFileDrop, onFileDragEnd, moveFileByOrder, canUse, openTool, editTask, closeDialog, confirmParams,
+        addFiles, pickFiles, openHttpLoad, loadHttpPdf, onDrop, onBodyDragOver, onBodyDragLeave, onBodyDrop, removeFile, clearFiles, toggleSelect, toggleSelectAll, resetFilters, moveFileUp, moveFileDown, canUse, openTool, editTask, closeDialog, confirmParams,
         removeTask, startTask, startAll, runTask, openDetail, setParam, commitParam, clampParam, watermarkTextMatrix, downloadOut, outputUrl, isZipOut, isPdfOut, isTextOut, previewOut, previewFile, outputToInput, isImageOut, hasImageOutputs, paramVisible, toggleTheme, compressionInfo, imageStats, imageDimension, ratioText, watermarkPreview, refreshWatermarkPreview, imageZoom, onImageWheel, toggleImageZoom, stepImageZoom, setImageZoomPercent, onImagePointerDown, onImagePointerMove, onImagePointerUp };
     },
   };

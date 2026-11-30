@@ -30,28 +30,23 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .small { font-size:11px }
 .muted { color:var(--muted) }
 .tiny-btn { border:1px solid var(--line); background:var(--surface); border-radius:6px; padding:4px 8px; font-size:11px; font-weight:600; white-space:nowrap }
-.tiny-btn:hover:not(:disabled) { border-color:var(--accent); color:var(--accent) }
+/* .tiny-btn:hover:not(:disabled) { border-color:var(--accent); color:var(--accent) } */
 .tiny-btn.on { background:var(--accent); color:#fff; border-color:var(--accent) }
 .dropzone { margin:10px 12px 6px; border:2px dashed var(--line); border-radius:8px; padding:12px; text-align:center; color:var(--muted); transition:.15s; cursor:pointer }
 .dropzone.over { border-color:var(--accent); background:var(--accent-soft) }
 .dz-icon { font-size:20px; margin-bottom:2px }
 .link-btn { border:0; background:none; color:var(--accent); font-weight:700; padding:0 }
-.file-tools,.file-sort { display:flex; align-items:center; gap:6px; padding:4px 12px }
+.file-tools,.file-actions { display:flex; align-items:center; gap:6px; padding:4px 12px }
 .mini-select,.mini-input { border:1px solid var(--line); border-radius:6px; background:var(--surface); padding:5px 8px; font-size:12px; min-width:0 }
 .mini-input { flex:1 }
-.sort-btn { border:1px solid transparent; background:none; border-radius:5px; padding:3px 7px; font-size:11px; color:var(--muted) }
-.sort-btn.on { background:var(--accent-soft); color:var(--accent); font-weight:700 }
-.manual-order-form { display:flex; align-items:center; gap:4px }
-.manual-order-input { width:54px; border:1px solid var(--line); border-radius:5px; background:var(--surface); padding:3px 5px; font-size:11px; text-align:center }
-.manual-order-input:disabled { opacity:.5 }
 .file-list { flex:1; overflow:auto; padding:0 12px 10px }
 .file-row { display:flex; align-items:center; gap:8px; padding:7px 8px; border:1px solid transparent; border-radius:7px; cursor:pointer; transition:.1s }
 .file-row:hover { background:var(--surface-2) }
 .file-row.selected { background:var(--accent-soft); border-color:var(--accent) }
-.file-row:active { cursor:grabbing }
-.file-row[draggable=true] { cursor:grab }
-.file-row.dragging { opacity:.5 }
-.file-row.drag-target { border-top:2px solid var(--accent) }
+.row-moves { display:flex; flex-direction:row; flex:0 0 auto; line-height:1 }
+.row-move { border:0; background:none; color:var(--muted); font-size:12px; padding:4px 6px; line-height:1; border-radius:4px; cursor:pointer }
+.row-move:hover:not(:disabled) { background:var(--accent-soft); color:var(--accent) }
+.row-move:disabled { opacity:.25; cursor:default }
 .check { width:16px; height:16px; flex:0 0 16px; border:1.5px solid var(--line); border-radius:4px; display:grid; place-items:center; font-size:10px; color:#fff }
 .check.on { background:var(--accent); border-color:var(--accent) }
 .file-ext { width:36px; height:22px; flex:0 0 36px; border-radius:4px; display:grid; place-items:center; font-size:9px; font-weight:900; color:#fff; background:#64748b }
@@ -180,10 +175,10 @@ button:disabled { opacity:.45; cursor:not-allowed }
   .titlebar-right .badge { flex:0 0 auto; white-space:nowrap }
   .titlebar-right .icon-btn { flex:0 0 32px }
   .dropzone { margin:8px 10px 6px; padding:10px 8px }
-  .file-tools,.file-sort,.manual-order-form { flex-wrap:wrap }
+  .file-row { padding: 5px 4px; gap: 4px; }
+  .row-preview { padding: 3px; }
+  .file-tools,.file-actions { flex-wrap:wrap }
   .file-tools .mini-select { flex:0 0 auto }
-  .file-sort { row-gap:6px }
-  .file-sort .flex1 { display:none }
   .tool-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:6px 10px; max-height: 27vh; }
   .tool-tile { padding: 4px 6px; min-height: 30px; }
   .tool-txt b { font-size:12px }

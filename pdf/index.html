@@ -27,7 +27,7 @@
               <span class="muted small hide-sm" v-if="files.length">按列表顺序处理 · {{ files.length }} 个文件</span>
               <span class="flex1"></span>
               <button class="tiny-btn" @click="pickFiles" title="上传文件">＋ 添加</button>
-              <button class="tiny-btn" @click="clearFiles" :disabled="!files.length" title="清空文件列表">🗑</button>
+              <button class="tiny-btn" @click="clearFiles" :disabled="!files.length" title="清空文件列表">清空</button>
             </div>
             <div class="dropzone" :class="{over:dragOver}"
                  @click="pickFiles" @dragover.prevent="dragOver=true" @dragleave.prevent="dragOver=false" @drop.prevent="onDrop">
@@ -36,7 +36,7 @@
               <div class="muted small">仅支持 PDF 和图片 · 支持整个窗口粘贴（Ctrl+V） · 可多选</div>
             </div>
             <div class="file-tools">
-              <select v-model="category" class="mini-select" @change="sortKey='name'">
+              <select v-model="category" class="mini-select">
                 <option value="all">全部分类</option>
                 <option value="pdf">PDF</option>
                 <option value="image">图片</option>
@@ -46,21 +46,15 @@
               <input v-model="keyword" class="mini-input" placeholder="搜索文件名…" />
               <button class="tiny-btn" @click="resetFilters" :disabled="!keyword && category==='all'" title="重置筛选">↺</button>
             </div>
-            <div class="file-sort">
-              <span class="muted small">排序：</span>
-              <button v-for="s in sorts" :key="s.key" class="sort-btn" :class="{on:sortKey===s.key}" @click="sortKey=s.key">{{s.label}}</button>
-              <span class="flex1"></span>
-              <form class="manual-order-form" v-if="sortKey==='manual'" @submit.prevent="moveFileByOrder">
-                <input v-model="manualOrder" class="manual-order-input" type="number" min="1" :max="visibleFiles.length" :disabled="!visibleFiles.length" placeholder="序号" title="输入目标序号后回车移动选中文件" />
-                <button class="tiny-btn" type="submit" :disabled="!selected.size || !visibleFiles.length">移动</button>
-              </form>
+            <div class="file-actions">
               <button class="tiny-btn" :class="{on:selected.size===visibleFiles.length && visibleFiles.length}" @click="toggleSelectAll">{{ selected.size===visibleFiles.length ? '取消全选' : '全选' }}</button>
             </div>
             <div class="file-list">
-              <div v-for="f in visibleFiles" :key="f.id" :data-file-id="f.id" class="file-row" :class="{selected:selected.has(f.id), dragging:dragFileId===f.id}" draggable="true" @mousedown="onFileDragArm($event,f.id)" @dragstart="onFileDragStart($event,f.id)" @dragenter="onFileDragOver($event)" @dragover="onFileDragOver($event)" @dragleave="onFileDragLeave($event)" @drop="onFileDrop($event,f.id)" @dragend="onFileDragEnd" @click="toggleSelect(f.id)">
+              <div v-for="(f, i) in visibleFiles" :key="f.id" class="file-row" :class="{selected:selected.has(f.id)}" @click="toggleSelect(f.id)">
                 <span class="check" :class="{on:selected.has(f.id)}">{{ selected.has(f.id) ? '✓' : '' }}</span>
                 <span class="file-ext" :class="extClass(f.name)">{{ extLabel(f.name) }}</span>
                 <span class="file-meta"><span class="file-name" :title="f.name">{{f.name}}</span><span class="muted small">{{ fmtSize(f.size) }} · {{ fmtTime(f.time) }}<span v-if="f.pages"> · {{ f.pages }} 页</span></span></span>
+                <span class="row-moves"><button class="row-move" :disabled="i===0" @click.stop="moveFileUp(f.id)" title="上移">▲</button><button class="row-move" :disabled="i===visibleFiles.length-1" @click.stop="moveFileDown(f.id)" title="下移">▼</button></span>
                 <button class="row-preview" @click.stop="previewFile(f)" title="预览">👁</button>
                 <button class="row-x" @click.stop="removeFile(f.id)" title="移除">✕</button>
               </div>
