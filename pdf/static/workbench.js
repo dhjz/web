@@ -54,7 +54,20 @@
                 { key:'subject', label:'主题', type:'text', def:'' }, { key:'keywords', label:'关键词', type:'text', def:'' },
                 { key:'creator', label:'创建者', type:'text', def:'' }, { key:'producer', label:'生成者', type:'text', def:'' },
                 PASSWORD ],
-    signature: [ { key:'text', label:'签名文字（图片签名请在 React 原版绘制后导入）', type:'text', def:'已签名' }, PASSWORD ],
+    signature: [ { key:'pages', label:'签名页面（例：1, 3-5, odd；留空=全部页面）', type:'text', def:'', placeholder:'留空=全部页面' },
+                 { key:'previewSource', label:'预览背景', type:'select', def:'blank', options:[{value:'blank',label:'空白 A4 示例页'},{value:'pdf',label:'所选 PDF 的页面'}] },
+                 { key:'previewPage', label:'预览页码（从 PDF 抽取）', type:'number', def:1, min:1, max:9999, hint:'仅作为定位参考，不影响上方的“签名页面”设置', showIf:{key:'previewSource',value:'pdf'} },
+                 { key:'type', label:'签名类型', type:'select', def:'text', options:[{value:'text',label:'文字签名'},{value:'image',label:'图片签名 / 印章'}] },
+                 { key:'text', label:'签名文字', type:'text', def:'已签名', placeholder:'输入签名文字', showIf:{key:'type',value:'text'} },
+                 { key:'color', label:'文字颜色', type:'color', def:'#1d4ed8', showIf:{key:'type',value:'text'} },
+                 { key:'fontSize', label:'字号（pt）', type:'numberRange', def:16, min:8, max:72, step:1, unit:'pt', showIf:{key:'type',value:'text'} },
+                 { key:'bold', label:'文字加粗', type:'check', def:false, hint:'加粗渲染（中文使用叠加描边模拟）', showIf:{key:'type',value:'text'} },
+                 { key:'imageData', label:'图片签名 / 印章', type:'image', def:'', hint:'支持 PNG/JPG/WEBP/GIF/BMP，上传后自动转为 PNG；透明 PNG 印章效果最佳。', showIf:{key:'type',value:'image'} },
+                 { key:'imageWidth', label:'图片宽度（占页面宽度）', type:'numberRange', def:18, min:5, max:60, step:0.1, unit:'%', showIf:{key:'type',value:'image'} },
+                 { key:'imageOpacity', label:'图片不透明度', type:'numberRange', def:1, min:0.1, max:1, step:0.01, unit:'', showIf:{key:'type',value:'image'} },
+                 { key:'x', label:'水平位置（从左边缘，可超出页面）', type:'numberRange', def:80, min:-100, max:200, step:0.1, unit:'%' },
+                 { key:'y', label:'垂直位置（从底边缘，可超出页面）', type:'numberRange', def:9, min:-100, max:200, step:0.1, unit:'%' },
+                 PASSWORD ],
     grayscale: [ PASSWORD ],
     'pdf-to-image': [ { key:'dpi', label:'质量（DPI 50-500）', type:'select', def:'150', options:[{value:'72',label:'72 · 草稿'},{value:'150',label:'150 · 标准'},{value:'300',label:'300 · 打印'},{value:'custom',label:'自定义'}] },
                       { key:'pages', label:'页码范围（例：1, 3-5, odd, even, all；留空=全部）', type:'text', def:'', placeholder:'1, 3-5, odd, even, all' },
@@ -103,8 +116,21 @@
       const dialog = ref({ show:false, type:'', title:'', params:[], form:{}, payload:{files:[]}, error:'', outputs:[], wide:false });
       const dialogStack = ref([]);
       const watermarkPreview = ref({ url:'', loading:false, error:'', seq:0, bytes:[] });
+      const signatureStage = ref(null);
+      const signaturePage = ref(null);
+      const signatureCanvas = ref(null);
+      const signaturePageScale = ref(1);
+      const signatureFastNudge = ref(false);
+      const signaturePageSize = ref({ width:595, height:842 });
+      const signatureBackground = ref({ url:'', loading:false, error:'', seq:0 });
+      const signatureMetrics = ref({ width:90, height:26 });
       const imageZoom = ref({ mode:'fit', fit:1, scale:1, native:1, panning:false });
       const imagePan = { active:false, pointerId:null, startX:0, startY:0, left:0, top:0, pointers:new Map(), pinch:null };
+      const signatureDrag = { active:false, pointerId:null, startX:0, startY:0, x:0, y:0 };
+      let signatureImageCache = { src:'', img:null };
+      let signatureBgImageCache = { src:'', img:null };
+      let signatureBgSeq = 0;
+      let signatureResizeObserver = null;
       const fileInput = ref(null);
 
       const visibleFiles = computed(() => files.value.filter(f => (category.value==='all' || f.kind===category.value) && f.name.toLowerCase().includes(keyword.value.toLowerCase())));
@@ -113,6 +139,34 @@
       const runningCount = computed(() => tasks.value.filter(t => t.status==='running').length);
       const statsText = computed(() => `${files.value.length} 文件 · ${tasks.value.length} 任务`);
       const badgeClass = computed(() => runningCount.value ? 'busy' : '');
+      const isWatermarkDialog = computed(() => dialog.value.show && dialog.value.type==='params' && dialog.value.payload.tool==='watermark');
+      const isSignatureDialog = computed(() => dialog.value.show && dialog.value.type==='params' && dialog.value.payload.tool==='signature');
+      const modalClass = computed(() => ({
+        wide: dialog.value.wide && !isWatermarkDialog.value && !isSignatureDialog.value,
+        'watermark-modal': isWatermarkDialog.value,
+        'signature-modal': isSignatureDialog.value
+      }));
+      function signatureDataUrl(src) {
+        if (!src) return '';
+        return String(src).startsWith('data:') ? String(src) : 'data:image/png;base64,' + String(src);
+      }
+      const signatureImageUrl = computed(() => isSignatureDialog.value ? signatureDataUrl(dialog.value.form.imageData) : '');
+      const signatureHandleStyle = computed(() => {
+        const f = dialog.value.form || {};
+        const pw = Math.max(1, signaturePageSize.value.width);
+        const ph = Math.max(1, signaturePageSize.value.height);
+        const w = Math.max(12, Number(signatureMetrics.value.width) || 90);
+        const h = Math.max(12, Number(signatureMetrics.value.height) || 26);
+        const offsetY = Number(signatureMetrics.value.offsetY) || 0;
+        return {
+          left: `${clampSignaturePercent(f.x ?? 80)}%`,
+          top: `${100 - clampSignaturePercent(f.y ?? 9) - offsetY / ph * 100}%`,
+          width: `${Math.min(100, w / pw * 100)}%`,
+          height: `${Math.min(100, h / ph * 100)}%`
+        };
+      });
+      const signaturePageWrapStyle = computed(() => ({ width:`${signaturePageSize.value.width * signaturePageScale.value}px`, height:`${signaturePageSize.value.height * signaturePageScale.value}px` }));
+      const signaturePageStyle = computed(() => ({ width:`${signaturePageSize.value.width}px`, height:`${signaturePageSize.value.height}px`, transform:`scale(${signaturePageScale.value})` }));
       const toolOf = t => C.TOOLS.find(x => x.name === t.tool) || {icon:'⚙️',title:t.tool};
       function paramVisible(p) { return !p.showIf || dialog.value.form[p.showIf.key] === p.showIf.value; }
       function clampParam(p, value) {
@@ -247,6 +301,312 @@
         }
       }
 
+      const SIGNATURE_PREVIEW_KEYS = ['type','text','color','fontSize','bold','imageData','imageWidth','imageOpacity','x','y'];
+      function watchSignaturePreview() {
+        watch(() => {
+          const d = dialog.value;
+          if (!d.show || d.type !== 'params' || d.payload.tool !== 'signature') return null;
+          return SIGNATURE_PREVIEW_KEYS.map(k => d.form[k]).join('\u0001');
+        }, () => renderSignaturePreview(), { immediate:true });
+        watch(() => {
+          if (!isSignatureDialog.value) return null;
+          const d = dialog.value;
+          const f = d.payload.files[0];
+          return [d.form.previewSource, d.form.previewPage, d.form.unlockPassword, f && f.name, f && f.size].join('\u0001');
+        }, () => refreshSignatureBackground(), { immediate:true });
+      }
+      let signatureBgCanvas = null;
+      function getSignatureBackgroundCanvas() {
+        if (signatureBgCanvas) return signatureBgCanvas;
+        const c = document.createElement('canvas');
+        c.width = 595; c.height = 842;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.fillStyle = '#94a3b8';
+        g.font = '14px "Noto Sans CJK SC","Microsoft YaHei",sans-serif';
+        g.fillText('签名预览页 · A4（210 × 297 mm）', 56, 60);
+        g.strokeStyle = '#e2e8f0'; g.lineWidth = 1;
+        for (let y = 110; y < 780; y += 34) { g.beginPath(); g.moveTo(56, y); g.lineTo(539, y); g.stroke(); }
+        g.fillStyle = '#cbd5e1'; g.font = '12px "Noto Sans CJK SC","Microsoft YaHei",sans-serif';
+        g.fillText('拖动蓝色虚线框可调整签名位置', 56, 806);
+        signatureBgCanvas = c;
+        return c;
+      }
+      function ensureSignatureBgImage(src) {
+        if (!src) return null;
+        if (signatureBgImageCache.src === src && signatureBgImageCache.img) {
+          return signatureBgImageCache.img.complete && signatureBgImageCache.img.naturalWidth ? signatureBgImageCache.img : null;
+        }
+        const img = new Image();
+        signatureBgImageCache = { src, img };
+        img.onload = () => renderSignaturePreview();
+        img.onerror = () => renderSignaturePreview();
+        img.src = src;
+        return null;
+      }
+      async function refreshSignatureBackground() {
+        if (!isSignatureDialog.value) return;
+        const d = dialog.value;
+        const seq = ++signatureBgSeq;
+        const bg = signatureBackground.value;
+        bg.loading = true; bg.error = '';
+        if (d.form.previewSource !== 'pdf') {
+          const canvas = getSignatureBackgroundCanvas();
+          signaturePageSize.value = { width:canvas.width, height:canvas.height };
+          signatureBgImageCache = { src:'', img:null };
+          bg.url = canvas.toDataURL('image/png');
+          bg.loading = false;
+          requestAnimationFrame(measureSignatureStage);
+          renderSignaturePreview();
+          return;
+        }
+        const file = d.payload.files[0];
+        if (!file || !file.bytes || !file.bytes.length) {
+          bg.loading = false;
+          bg.error = '所选文件仍在读取中，请稍后点击“刷新预览页”';
+          return;
+        }
+        const page = Math.max(1, Math.floor(Number(d.form.previewPage) || 1));
+        try {
+          await C.renderPages(new Uint8Array(file.bytes), 1.5, d.form.unlockPassword || undefined, {
+            pages:[page],
+            onPage: async (rendered) => {
+              if (seq !== signatureBgSeq || dialog.value !== d) return;
+              const w = Math.max(1, Math.round(rendered._pdfWidth || rendered.width / 1.5));
+              const h = Math.max(1, Math.round(rendered._pdfHeight || rendered.height / 1.5));
+              const out = document.createElement('canvas');
+              out.width = w; out.height = h;
+              const g = out.getContext('2d');
+              g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+              g.drawImage(rendered, 0, 0, w, h);
+              signaturePageSize.value = { width:w, height:h };
+              signatureBgImageCache = { src:'', img:null };
+              bg.url = out.toDataURL('image/png');
+              bg.loading = false;
+              requestAnimationFrame(measureSignatureStage);
+              renderSignaturePreview();
+            }
+          });
+          if (seq === signatureBgSeq) bg.loading = false;
+        } catch (e) {
+          if (seq !== signatureBgSeq || dialog.value !== d) return;
+          bg.loading = false;
+          bg.error = '抽取预览页失败：' + C.errMsg(e);
+        }
+      }
+      function ensureSignatureImage(src) {
+        const full = signatureDataUrl(src);
+        if (!full) { signatureImageCache = { src:'', img:null }; return null; }
+        if (signatureImageCache.src === full && signatureImageCache.img) {
+          return signatureImageCache.img.complete && signatureImageCache.img.naturalWidth ? signatureImageCache.img : null;
+        }
+        const img = new Image();
+        signatureImageCache = { src:full, img };
+        img.onload = () => { if (signatureImageCache.src === full) renderSignaturePreview(); };
+        img.onerror = () => { if (signatureImageCache.src === full) renderSignaturePreview(); };
+        img.src = full;
+        return null;
+      }
+      function renderSignaturePreview() {
+        const d = dialog.value;
+        if (!d.show || d.type !== 'params' || d.payload.tool !== 'signature') return;
+        const canvas = signatureCanvas.value;
+        if (!canvas) { requestAnimationFrame(renderSignaturePreview); return; }
+        const W = Math.max(1, Math.round(signaturePageSize.value.width));
+        const H = Math.max(1, Math.round(signaturePageSize.value.height));
+        if (canvas.width !== W) canvas.width = W;
+        if (canvas.height !== H) canvas.height = H;
+        const g = canvas.getContext('2d');
+        g.clearRect(0, 0, W, H);
+        const bgImg = ensureSignatureBgImage(signatureBackground.value.url);
+        if (bgImg) g.drawImage(bgImg, 0, 0, W, H);
+        else { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); }
+        const f = d.form;
+        const x = clampSignaturePercent(f.x ?? 80);
+        const y = clampSignaturePercent(f.y ?? 9);
+        const cx = W * x / 100, cy = H * (100 - y) / 100;
+        if (f.type === 'image') {
+          const img = ensureSignatureImage(f.imageData);
+          const widthPct = Math.max(5, Math.min(60, Number(f.imageWidth ?? 18)));
+          if (img) {
+            const w = W * widthPct / 100;
+            const h = w * img.naturalHeight / img.naturalWidth;
+            g.save();
+            g.globalAlpha = Math.max(0.05, Math.min(1, Number(f.imageOpacity ?? 1)));
+            g.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+            g.restore();
+            signatureMetrics.value = { width:w, height:h, offsetY:0 };
+          } else {
+            signatureMetrics.value = { width:W * widthPct / 100, height:60, offsetY:0 };
+          }
+        } else {
+          const text = String(f.text || '已签名');
+          const size = Math.max(8, Math.min(72, Number(f.fontSize ?? 16)));
+          const m = /^#?([0-9a-f]{6})$/i.exec(f.color || '');
+          const n = m ? parseInt(m[1], 16) : 0x1d4ed8;
+          g.save();
+          g.font = `${f.bold ? '700' : '400'} ${size}px "Noto Sans CJK SC","Microsoft YaHei",sans-serif`;
+          g.textBaseline = 'alphabetic';
+          g.fillStyle = `rgb(${((n >> 16) & 255)},${((n >> 8) & 255)},${(n & 255)})`;
+          const tw = g.measureText(text).width;
+          if (f.bold) g.fillText(text, cx - tw / 2 + 0.6, cy + 0.5);
+          g.fillText(text, cx - tw / 2, cy);
+          g.restore();
+          signatureMetrics.value = { width:Math.max(24, tw), height:size * 1.2, offsetY:size * 0.35 };
+        }
+      }
+      async function onSignatureImageSelect(e) {
+        const input = e && e.target;
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+        if (!/^image\//i.test(file.type) && !/\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name)) { C.toast('请选择图片文件'); return; }
+        try {
+          const dataUrl = await C.fileToDataUrl(file);
+          const img = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('图片解码失败'));
+            im.src = dataUrl;
+          });
+          const max = 2400;
+          const scale = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+          c.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          dialog.value.form.imageData = (c.toDataURL('image/png').split(',')[1] || '');
+          dialog.value.form.type = 'image';
+          renderSignaturePreview();
+          C.toast('图片签名已载入');
+        } catch (err) { C.toast('图片读取失败：' + C.errMsg(err)); }
+        if (input) input.value = '';
+      }
+      function clearSignatureImage() {
+        dialog.value.form.imageData = '';
+        signatureImageCache = { src:'', img:null };
+        renderSignaturePreview();
+      }
+      function onSignatureDragStart(e) {
+        if (!isSignatureDialog.value) return;
+        e.preventDefault(); e.stopPropagation();
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+        signatureDrag.active = true;
+        signatureDrag.pointerId = e.pointerId;
+        signatureDrag.startX = e.clientX;
+        signatureDrag.startY = e.clientY;
+        signatureDrag.x = Number(dialog.value.form.x ?? 80);
+        signatureDrag.y = Number(dialog.value.form.y ?? 9);
+      }
+      function clampSignaturePercent(v) { return Math.max(-100, Math.min(200, Number(v) || 0)); }
+      function roundSignaturePercent(v) { return Math.round(clampSignaturePercent(v) * 10) / 10; }
+      function nudgeSignature(dx, dy) {
+        if (!isSignatureDialog.value) return;
+        const step = signatureFastNudge.value ? 1 : 0.1;
+        dialog.value.form.x = roundSignaturePercent((Number(dialog.value.form.x) || 0) + dx * step);
+        dialog.value.form.y = roundSignaturePercent((Number(dialog.value.form.y) || 0) + dy * step);
+      }
+      function onSignatureDragMove(e) {
+        if (!signatureDrag.active || e.pointerId !== signatureDrag.pointerId) return;
+        const page = signaturePage.value;
+        if (!page) return;
+        const r = page.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        e.preventDefault();
+        const dx = (e.clientX - signatureDrag.startX) / r.width * 100;
+        const dy = (e.clientY - signatureDrag.startY) / r.height * 100;
+        dialog.value.form.x = roundSignaturePercent(signatureDrag.x + dx);
+        dialog.value.form.y = roundSignaturePercent(signatureDrag.y - dy);
+      }
+      function onSignatureDragEnd(e) {
+        if (!signatureDrag.active || e.pointerId !== signatureDrag.pointerId) return;
+        try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
+        signatureDrag.active = false;
+        signatureDrag.pointerId = null;
+      }
+      function onSignaturePagePointerDown(e) {
+        if (!isSignatureDialog.value) return;
+        if (e.target && e.target.closest && e.target.closest('.sig-handle')) return;
+        const page = signaturePage.value;
+        if (!page) return;
+        const r = page.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const offsetY = (Number(signatureMetrics.value.offsetY) || 0) / Math.max(1, signaturePageSize.value.height) * 100;
+        dialog.value.form.x = roundSignaturePercent((e.clientX - r.left) / r.width * 100);
+        dialog.value.form.y = roundSignaturePercent(100 - (e.clientY - r.top) / r.height * 100 + offsetY);
+      }
+      function resetSignaturePosition() { dialog.value.form.x = 80; dialog.value.form.y = 9; }
+      function onSignatureStageWheel(e) {
+        const stage = signatureStage.value;
+        if (!stage || !isSignatureDialog.value) return;
+        const maxY = stage.scrollHeight - stage.clientHeight;
+        if (maxY <= 0) return;
+        e.preventDefault();
+        stage.scrollTop = Math.max(0, Math.min(maxY, stage.scrollTop + e.deltaY));
+      }
+      function measureSignatureStage() {
+        const stage = signatureStage.value;
+        if (!stage) return;
+        const r = stage.getBoundingClientRect();
+        const scale = Math.min(1, Math.max(0.35, (r.width - 36) / Math.max(1, signaturePageSize.value.width)));
+        signaturePageScale.value = Number.isFinite(scale) ? scale : 1;
+      }
+      watch(isSignatureDialog, open => {
+        if (open) {
+          requestAnimationFrame(() => {
+            measureSignatureStage();
+            const stage = signatureStage.value;
+            if (stage && window.ResizeObserver) {
+              if (signatureResizeObserver) signatureResizeObserver.disconnect();
+              signatureResizeObserver = new ResizeObserver(measureSignatureStage);
+              signatureResizeObserver.observe(stage);
+            }
+          });
+        } else if (signatureResizeObserver) {
+          signatureResizeObserver.disconnect();
+          signatureResizeObserver = null;
+        }
+      });
+      function base64ToBytes(value) {
+        const clean = String(value || '').replace(/^data:[^,]*,/, '').replace(/\s/g, '');
+        if (!clean) throw new Error('图片签名数据为空');
+        let bin;
+        try { bin = atob(clean); } catch (e) { throw new Error('图片签名数据无效'); }
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+      function signaturePageNumbers(text, total) {
+        const raw = String(text || '').trim();
+        if (!raw) return Array.from({ length: total }, (_, i) => i + 1);
+        const list = C.parseRange(raw, total);
+        if (!list.length) throw new Error('没有匹配的签名页码：' + raw);
+        return list;
+      }
+      async function drawSignatureOnPage(doc, pg, p) {
+        const { width, height } = pg.getSize();
+        const x = clampSignaturePercent(p.x ?? 80);
+        const y = clampSignaturePercent(p.y ?? 9);
+        const cx = width * x / 100, cy = height * y / 100;
+        if (p.type === 'image') {
+          if (!p.imageData) throw new Error('请先上传图片签名或印章');
+          const img = await doc.embedPng(base64ToBytes(p.imageData));
+          const w = width * Math.max(5, Math.min(60, Number(p.imageWidth ?? 18))) / 100;
+          const h = w * img.height / img.width;
+          pg.drawImage(img, { x:cx - w / 2, y:cy - h / 2, width:w, height:h, opacity:Math.max(0.05, Math.min(1, Number(p.imageOpacity ?? 1))) });
+        } else {
+          const text = String(p.text || '已签名');
+          const size = Math.max(8, Math.min(72, Number(p.fontSize ?? 16)));
+          const [r, g, b] = hexRgb(p.color);
+          const bold = !!p.bold;
+          const cjk = /[^\x00-\xff]/.test(text);
+          const font = cjk ? await C.textFont(doc, text) : await doc.embedFont(bold ? PDFLib.StandardFonts.HelveticaBold : PDFLib.StandardFonts.Helvetica);
+          const tw = font.widthOfTextAtSize(text, size);
+          const tx = cx - tw / 2, ty = cy;
+          if (bold && cjk) pg.drawText(text, { x:tx + 0.4, y:ty + 0.3, size, font, color:PDFLib.rgb(r, g, b) });
+          pg.drawText(text, { x:tx, y:ty, size, font, color:PDFLib.rgb(r, g, b) });
+        }
+      }
+
       function fmtSize(n) { if (!n) return '0 B'; const u=['B','KB','MB','GB']; let i=0; while(n>=1024 && i<3){n/=1024;i++;} return n.toFixed(i?1:0)+' '+u[i]; }
       function fmtTime(ts) { try { return new Date(ts).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); } catch(e){ return ''; } }
       function extLabel(name) { const e=(name.split('.').pop()||'').toLowerCase(); return e.toUpperCase().slice(0,4)||'FILE'; }
@@ -339,7 +699,9 @@
         const fs = orderedFiles(selectedFiles.value.filter(f => accepts(t).includes(extLabel(f.name))));
         const defs = PARAMS[t.name] || [];
         const form = {}; defs.forEach(p => form[p.key]=p.def);
-        openOverlay({ show:true, type:'params', title:t.icon+' '+t.title, params:defs, form, payload:{tool:t.name,files:fs}, error:'', outputs:[], wide:false, ...(t.name==='watermark'?{wide:true}:{}) });
+        if (t.name==='signature' && fs[0] && fs[0].pages) { form.previewSource='pdf'; form.previewPage=1; }
+        const wide = t.name==='watermark' || t.name==='signature';
+        openOverlay({ show:true, type:'params', title:t.icon+' '+t.title, params:defs, form, payload:{tool:t.name,files:fs}, error:'', outputs:[], wide });
         if (t.name==='watermark') refreshWatermarkPreview();
       }
       function editTask(task) {
@@ -347,7 +709,9 @@
         const form = {...task.params}; defs.forEach(p => { if (form[p.key]===undefined) form[p.key]=p.def; });
         fsForTask(task).then(fs => {
           const ordered = orderedFiles(fs);
-          openOverlay({show:true,type:'params',title:'✎ 编辑任务 · '+t.title,params:defs,form,payload:{tool:task.tool,files:ordered,editId:task.id},error:'',outputs:[],wide:task.tool==='watermark'});
+          if (task.tool==='signature' && task.params.previewSource===undefined && ordered[0] && ordered[0].pages) { form.previewSource='pdf'; form.previewPage=1; }
+          const wide = task.tool==='watermark' || task.tool==='signature';
+          openOverlay({show:true,type:'params',title:'✎ 编辑任务 · '+t.title,params:defs,form,payload:{tool:task.tool,files:ordered,editId:task.id},error:'',outputs:[],wide});
           if (task.tool==='watermark') refreshWatermarkPreview();
         });
       }
@@ -378,6 +742,7 @@
           if (!d.form.password) { d.error='请输入新密码'; return; }
           if (d.form.password!==d.form.confirmPassword) { d.error='两次输入的密码不一致'; return; }
         }
+        if (d.payload.tool==='signature' && d.form.type==='image' && !d.form.imageData) { d.error='请先上传图片签名或印章'; return; }
         const editId=d.payload.editId;
         const task = { id: editId||uid(), tool:d.payload.tool, params:{...d.form}, fileNames:d.payload.files.map(f=>f.name), status:'queued', progress:0, error:'', outputs:[], time:new Date().toLocaleString('zh-CN'), _files:d.payload.files.map(f=>({name:f.name,bytes:new Uint8Array(f.bytes)})) };
         if (editId) { const i=tasks.value.findIndex(t=>t.id===editId); if (i>=0) tasks.value.splice(i,1,task); }
@@ -546,6 +911,7 @@
           const pages=doc.getPages();
           const hex=(c)=>{ const m=/^#?([0-9a-f]{6})$/i.exec(c||''); if(!m) return [0,0,0]; const n=parseInt(m[1],16); return [((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255]; };
           const fmtNum=(n,total)=>String(p.format||'{n}').replace('{n}',n).replace('{total}',total);
+          const sigTargets = tool==='signature' ? new Set(signaturePageNumbers(p.pages, pages.length)) : null;
           for (let i=0;i<pages.length;i++) {
             const pg=pages[i]; const {width,height}=pg.getSize();
             if (tool==='page-numbers') {
@@ -560,7 +926,7 @@
               pg.drawText(text,{x:xByPos[key]??(width-tw)/2,y:yByPos[key]??margin,size,font,color:PDFLib.rgb(0.2,0.2,0.2)});
             }
             else if (tool==='watermark') { const [r,g,b]=hex(p.color); const text=p.text||'水印文字'; const font=await C.textFont(doc,text); const size=Number(p.fontSize??18); const gap=Math.max(size*0.5,size*Number(p.spacing??10)); const stepX=Math.max(size,font.widthOfTextAtSize(text,size)+gap); const stepY=Math.max(size,font.heightAtSize(size)+gap); const rows=p.repeat?Math.max(1,Math.ceil(height/stepY)):1; const cols=p.repeat?Math.max(1,Math.ceil(width/stepX)):1; const offsetX=p.repeat?(width-(cols-1)*stepX)/2:width/2; const offsetY=p.repeat?(height-(rows-1)*stepY)/2:height/2; const centers=p.repeat ? Array.from({length:rows*cols},(_,i)=>({x:offsetX+(i%cols)*stepX,y:offsetY+Math.floor(i/cols)*stepY})) : [{x:offsetX,y:offsetY}]; for(const c of centers){ const m=watermarkTextMatrix(font,text,size,Number(p.rotation??-45)); pg.drawText(text,{x:c.x+m.x,y:c.y+m.y,size,font,color:PDFLib.rgb(r,g,b),rotate:m.rotate,opacity:Number(p.opacity??0.2)}); } }
-            else if (tool==='signature') { const font=await C.textFont(doc,p.text||'已签名'); pg.drawText(p.text||'已签名',{x:width-110,y:30,size:12,font,color:PDFLib.rgb(0,0,.6)}); }
+            else if (tool==='signature') { if (sigTargets.has(i+1)) await drawSignatureOnPage(doc, pg, p); }
             tick(20+Math.round(70*(i+1)/pages.length));
           }
           return [{name:saveName('pdf'),bytes:await doc.save({useObjectStreams:true})}];
@@ -927,7 +1293,24 @@
       function toggleTheme() { dark.value=!dark.value; document.documentElement.classList.toggle('dark',dark.value); C.store.set('theme',dark.value?'dark':'light'); }
       function onKey(e) {
         if (e.type==='paste') onPaste(e);
+        if (e.type==='keydown') onSignatureKey(e);
         if (e.key==='Escape' && dialog.value.show) closeDialog();
+      }
+      function onSignatureKey(e) {
+        if (!isSignatureDialog.value) return;
+        const target = e.target;
+        const tag = target && target.tagName ? String(target.tagName).toLowerCase() : '';
+        if (tag==='input' || tag==='textarea' || tag==='select' || (target && target.isContentEditable)) return;
+        const step = (signatureFastNudge.value || e.shiftKey) ? 1 : 0.1;
+        let dx = 0, dy = 0;
+        if (e.key==='ArrowLeft') dx = -step;
+        else if (e.key==='ArrowRight') dx = step;
+        else if (e.key==='ArrowUp') dy = step;
+        else if (e.key==='ArrowDown') dy = -step;
+        else return;
+        e.preventDefault();
+        dialog.value.form.x = roundSignaturePercent((Number(dialog.value.form.x) || 0) + dx);
+        dialog.value.form.y = roundSignaturePercent((Number(dialog.value.form.y) || 0) + dy);
       }
       function hasFiles(e) { return Array.from(e.dataTransfer&&e.dataTransfer.types||[]).includes('Files'); }
       function onBodyDragOver(e) {
@@ -960,13 +1343,14 @@
         if (dialog.value.type === 'preview' && dialog.value.preview && dialog.value.preview.onShown) dialog.value.preview.onShown();
       });
       watchWatermarkPreview();
+      watchSignaturePreview();
       onMounted(()=>{ window.addEventListener('paste',onKey); window.addEventListener('keydown',onKey); window.addEventListener('dragover',onBodyDragOver); window.addEventListener('dragleave',onBodyDragLeave); window.addEventListener('drop',onBodyDrop); });
-      onUnmounted(()=>{ window.removeEventListener('paste',onKey); window.removeEventListener('keydown',onKey); window.removeEventListener('dragover',onBodyDragOver); window.removeEventListener('dragleave',onBodyDragLeave); window.removeEventListener('drop',onBodyDrop); });
+      onUnmounted(()=>{ if (signatureResizeObserver) signatureResizeObserver.disconnect(); window.removeEventListener('paste',onKey); window.removeEventListener('keydown',onKey); window.removeEventListener('dragover',onBodyDragOver); window.removeEventListener('dragleave',onBodyDragLeave); window.removeEventListener('drop',onBodyDrop); });
 
       return { dark, files, selected, keyword, category, dragOver, tasks, dialog, tools:C.TOOLS, toolOf,
-        visibleFiles, selectedFiles, orderedFiles, runnable, runningCount, statsText, badgeClass, fmtSize, fmtTime, extLabel, extClass, statusText,
+        visibleFiles, selectedFiles, orderedFiles, runnable, runningCount, statsText, badgeClass, modalClass, fmtSize, fmtTime, extLabel, extClass, statusText,
         addFiles, pickFiles, openHttpLoad, loadHttpPdf, onDrop, onBodyDragOver, onBodyDragLeave, onBodyDrop, removeFile, clearFiles, toggleSelect, toggleSelectAll, resetFilters, moveFileUp, moveFileDown, canUse, openTool, editTask, closeDialog, confirmParams,
-        removeTask, startTask, startAll, runTask, openDetail, setParam, commitParam, clampParam, watermarkTextMatrix, downloadOut, outputUrl, isZipOut, isPdfOut, isTextOut, previewOut, previewFile, outputToInput, isImageOut, hasImageOutputs, paramVisible, toggleTheme, compressionInfo, imageStats, imageDimension, ratioText, watermarkPreview, refreshWatermarkPreview, imageZoom, onImageWheel, toggleImageZoom, stepImageZoom, setImageZoomPercent, onImagePointerDown, onImagePointerMove, onImagePointerUp };
+        removeTask, startTask, startAll, runTask, openDetail, setParam, commitParam, clampParam, watermarkTextMatrix, downloadOut, outputUrl, isZipOut, isPdfOut, isTextOut, previewOut, previewFile, outputToInput, isImageOut, hasImageOutputs, paramVisible, toggleTheme, compressionInfo, imageStats, imageDimension, ratioText, watermarkPreview, refreshWatermarkPreview, signatureStage, signaturePage, signatureCanvas, signatureHandleStyle, signaturePageWrapStyle, signaturePageStyle, signaturePageSize, signatureBackground, refreshSignatureBackground, signatureImageUrl, onSignatureImageSelect, clearSignatureImage, onSignatureDragStart, onSignatureDragMove, onSignatureDragEnd, onSignaturePagePointerDown, onSignatureStageWheel, resetSignaturePosition, nudgeSignature, signatureFastNudge, imageZoom, onImageWheel, toggleImageZoom, stepImageZoom, setImageZoomPercent, onImagePointerDown, onImagePointerMove, onImagePointerUp };
     },
   };
   createApp(App).mount('#app');

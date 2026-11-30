@@ -108,7 +108,7 @@
     </div>
 
     <div v-if="dialog.show" class="modal-mask">
-      <div class="modal" :class="{wide:dialog.wide && (!dialog.payload || dialog.payload.tool!=='watermark'), 'watermark-modal':!!(dialog.payload && dialog.payload.tool==='watermark')}">
+      <div class="modal" :class="modalClass">
         <div class="modal-head"><b>{{dialog.title}}</b><button class="icon-btn small-btn" @click="closeDialog">✕</button></div>
         <div class="modal-body">
           <template v-if="dialog.type==='params'">
@@ -142,6 +142,64 @@
                   <img v-if="watermarkPreview.url" :src="watermarkPreview.url" alt="水印预览" />
                   <div v-if="watermarkPreview.loading" class="wm-preview-loading">正在生成预览…</div>
                   <div v-else-if="watermarkPreview.error" class="err">{{ watermarkPreview.error }}</div>
+                </div>
+              </div>
+            </div>
+            <div v-else-if="dialog.payload && dialog.payload.tool==='signature'" class="signature-params">
+              <div class="signature-config">
+                <div class="param-file" v-if="dialog.payload.files.length"><b>已选文件：</b> {{ dialog.payload.files.map(f=>f.name).join('、') }}</div>
+                <div class="signature-fields">
+                  <div v-for="p in dialog.params" :key="p.key" v-show="paramVisible(p)" class="field">
+                    <label>{{p.label}}</label>
+                    <select v-if="p.type==='select'" v-model="dialog.form[p.key]"><option v-for="o in p.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
+                    <input v-else-if="p.type==='number'" type="number" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value, $event.target)" @change="commitParam(p, $event.target.value, $event.target)" :min="p.min" :max="p.max" :step="p.step||1" />
+                    <div v-else-if="p.type==='numberRange'" class="number-range">
+                      <input class="nr-slider" type="range" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value)" :min="p.min" :max="p.max" :step="p.step||1" />
+                      <input class="nr-number" type="number" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value, $event.target)" @change="commitParam(p, $event.target.value, $event.target)" :min="p.min" :max="p.max" :step="p.step||1" />
+                      <span v-if="p.unit" class="range-val">{{ p.unit }}</span>
+                    </div>
+                    <input v-else-if="p.type==='color'" type="color" v-model="dialog.form[p.key]" />
+                    <input v-else-if="p.type==='password'" type="password" v-model="dialog.form[p.key]" :placeholder="p.placeholder" />
+                    <div v-else-if="p.type==='range'" class="rangeline"><input type="range" v-model.number="dialog.form[p.key]" :min="p.min" :max="p.max" :step="p.step||1" /><span class="range-val">{{ dialog.form[p.key] }}{{ p.unit||'' }}</span></div>
+                    <textarea v-else-if="p.type==='textarea'" v-model="dialog.form[p.key]" :placeholder="p.placeholder" rows="3"></textarea>
+                    <input v-else-if="p.type==='text'" type="text" v-model="dialog.form[p.key]" :placeholder="p.placeholder" />
+                    <div v-else-if="p.type==='check'" class="checkline"><input type="checkbox" v-model="dialog.form[p.key]" /> {{p.hint||'启用'}}</div>
+                    <div v-else-if="p.type==='image'" class="sig-image-field">
+                      <input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,.png,.jpg,.jpeg,.gif,.webp,.bmp" @change="onSignatureImageSelect" />
+                      <div v-if="signatureImageUrl" class="sig-image-thumb">
+                        <img :src="signatureImageUrl" alt="签名图片" />
+                        <button type="button" class="tiny-btn" @click="clearSignatureImage">移除图片</button>
+                      </div>
+                      <div v-if="p.hint" class="field-hint">{{p.hint}}</div>
+                    </div>
+                    <div v-if="p.hint && p.type!=='check' && p.type!=='image'" class="field-hint">{{p.hint}}</div>
+                  </div>
+                  <div v-if="dialog.error" class="err">{{dialog.error}}</div>
+                </div>
+              </div>
+              <div class="signature-preview">
+                <div class="sig-preview-head">
+                  <b>实时预览</b>
+                  <span class="muted small">拖动蓝色虚线框或点击页面调整位置 · X {{Number(dialog.form.x||0).toFixed(1)}}% / Y {{Number(dialog.form.y||0).toFixed(1)}}%</span>
+                  <button class="tiny-btn" @click="refreshSignatureBackground">刷新预览页</button>
+                  <button class="tiny-btn" @click="resetSignaturePosition">重置位置</button>
+                </div>
+                <div ref="signatureStage" class="sig-preview-stage" @wheel="onSignatureStageWheel">
+                  <div class="sig-page-wrap" :style="signaturePageWrapStyle">
+                    <div ref="signaturePage" class="sig-page" :style="signaturePageStyle" @pointerdown="onSignaturePagePointerDown">
+                      <canvas ref="signatureCanvas" :width="signaturePageSize.width" :height="signaturePageSize.height"></canvas>
+                      <div class="sig-handle" :style="signatureHandleStyle" @pointerdown="onSignatureDragStart" @pointermove="onSignatureDragMove" @pointerup="onSignatureDragEnd" @pointercancel="onSignatureDragEnd"></div>
+                    </div>
+                  </div>
+                  <div v-if="signatureBackground.loading" class="sig-preview-loading">正在抽取 PDF 页面…</div>
+                  <div v-else-if="signatureBackground.error" class="err">{{ signatureBackground.error }}</div>
+                </div>
+                <div class="sig-nudge-bar">
+                  <button class="tiny-btn" @click="nudgeSignature(0,1)" title="上移 0.1%">↑</button>
+                  <button class="tiny-btn" @click="nudgeSignature(0,-1)" title="下移 0.1%">↓</button>
+                  <button class="tiny-btn" @click="nudgeSignature(-1,0)" title="左移 0.1%">←</button>
+                  <button class="tiny-btn" @click="nudgeSignature(1,0)" title="右移 0.1%">→</button>
+                  <label class="checkline"><input type="checkbox" v-model="signatureFastNudge" />加速</label>
                 </div>
               </div>
             </div>
