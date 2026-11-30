@@ -7,7 +7,7 @@
   const uid = () => Math.random().toString(36).slice(2, 10);
   function renameTaskOutput(o, f, tool, oi, total) {
     if (!f) return o;
-    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
     const ext = o.name.split('.').pop();
     const base = (f.name.replace(/\.[^.]+$/, '') || f.name) + '_' + (titles[tool]||tool);
     const seqPad = Math.max(2, String(total).length);
@@ -48,7 +48,7 @@
                  { key:'fontSize', label:'字号', type:'numberRange', def:18, min:10, max:200, step:1, unit:'px' },
                  { key:'rotation', label:'旋转角度', type:'numberRange', def:-45, min:-180, max:180, step:5, unit:'°' },
                  { key:'repeat', label:'页面重复平铺', type:'check', def:true },
-                 { key:'spacing', label:'重复间距（按字号倍数）', type:'numberRange', def:10, min:0.5, max:20, step:0.5, unit:'×' },
+                 { key:'spacing', label:'重复间距（按字号倍数）', type:'numberRange', def:10, min:0.5, max:40, step:0.5, unit:'×' },
                  PASSWORD ],
     metadata: [ { key:'title', label:'标题', type:'text', def:'' }, { key:'author', label:'作者', type:'text', def:'' },
                 { key:'subject', label:'主题', type:'text', def:'' }, { key:'keywords', label:'关键词', type:'text', def:'' },
@@ -227,17 +227,39 @@
           rotate: degrees(-rotation)
         };
       }
-      function watermarkDrawList(p, width, height) {
-        const size = Number(p.fontSize??18);
-        const step = size * Number(p.spacing??10);
-        const rows = p.repeat ? Math.max(1,Math.ceil(height/step)) : 1;
-        const cols = p.repeat ? Math.max(1,Math.ceil(width/step)) : 1;
+      // 预览与导出共用同一套平铺布局：按文字实际宽高分别计算横纵步长并居中。
+      function watermarkLayout(p, width, height, textWidth, textHeight) {
+        const size = Number(p.fontSize ?? 18);
+        const gap = Math.max(size * 0.5, size * Number(p.spacing ?? 10));
+        const stepX = Math.max(size, textWidth + gap);
+        const stepY = Math.max(size, textHeight + gap);
+        const rows = p.repeat ? Math.max(1, Math.ceil(height / stepY)) : 1;
+        const cols = p.repeat ? Math.max(1, Math.ceil(width / stepX)) : 1;
+        const offsetX = p.repeat ? (width - (cols - 1) * stepX) / 2 : width / 2;
+        const offsetY = p.repeat ? (height - (rows - 1) * stepY) / 2 : height / 2;
         const out = [];
         for (let row=0; row<rows; row++) for (let col=0; col<cols; col++) {
-          out.push({ text:p.text||'水印文字', x:col*step, y:height-(row+1)*step, size,
-                     rotate:Number(p.rotation??-45), opacity:Number(p.opacity??0.2), color:hexRgb(p.color) });
+          out.push({ x:offsetX + col * stepX, y:offsetY + row * stepY });
         }
         return out;
+      }
+      function watermarkDrawList(p, width, height, textWidth, textHeight) {
+        const size = Number(p.fontSize ?? 18);
+        return watermarkLayout(p, width, height, textWidth, textHeight).map(c => ({
+          text:p.text||'水印文字', x:c.x, y:c.y, size,
+          rotate:Number(p.rotation??-45), opacity:Number(p.opacity??0.2), color:hexRgb(p.color)
+        }));
+      }
+      function canvasWatermarkMatrix(g, text, size, rotation) {
+        const rad = (-rotation * Math.PI) / 180;
+        const m = g.measureText(text);
+        const cap = (m.actualBoundingBoxAscent || size * 0.8) * 0.35;
+        const tw = m.width;
+        return {
+          x: -(tw / 2) * Math.cos(rad) + cap * Math.sin(rad),
+          y: -(tw / 2) * Math.sin(rad) - cap * Math.cos(rad),
+          rotate: -rotation
+        };
       }
       let watermarkCanvas = null;
       function getWatermarkCanvas() {
@@ -276,15 +298,22 @@
           canvas.width = base.width; canvas.height = base.height;
           const g = canvas.getContext('2d');
           g.drawImage(base, 0, 0);
-          for (const w of watermarkDrawList(d.form, canvas.width, canvas.height)) {
+          const wmText = String(d.form.text || '水印文字');
+          const wmSize = Number(d.form.fontSize ?? 18);
+          g.font = `${wmSize}px "Noto Sans CJK SC","Microsoft YaHei",sans-serif`;
+          const measure = g.measureText(wmText);
+          const tw = measure.width;
+          const th = (measure.actualBoundingBoxAscent || wmSize * 0.8) + (measure.actualBoundingBoxDescent || wmSize * 0.2);
+          for (const w of watermarkDrawList(d.form, canvas.width, canvas.height, tw, th)) {
             const [r,gg,b] = w.color.map(v => Math.round(v*255));
+            const m = canvasWatermarkMatrix(g, w.text, w.size, w.rotate);
             g.save();
             g.globalAlpha = w.opacity;
             g.fillStyle = `rgb(${r},${gg},${b})`;
             g.font = `${w.size}px "Noto Sans CJK SC","Microsoft YaHei",sans-serif`;
             g.textBaseline = 'alphabetic';
-            g.translate(w.x, canvas.height - w.y);
-            g.rotate(w.rotate * Math.PI / 180);
+            g.translate(w.x + m.x, canvas.height - w.y - m.y);
+            g.rotate(-m.rotate * Math.PI / 180);
             g.fillText(w.text, 0, 0);
             g.restore();
           }
@@ -794,7 +823,7 @@
       async function execute(tool, fs, p, tick) {
         const bytes0=fs[0].bytes; const pwd=p.unlockPassword||undefined;
         const load = (bytes) => PDFLib.PDFDocument.load(bytes, pwd ? { password:pwd, ignoreEncryption:true } : { throwOnInvalidObject:false });
-        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
         const baseName = (f) => f.name.replace(/\.[^.]+$/, '') || f.name;
         const saveName = (ext, f=fs[0]) => tool==='merge' ? `合并.${ext}` : tool==='merge-long-image' ? (fs.length>1 ? `合并长图.${ext}` : `${baseName(f)}_合并长图.${ext}`) : `${baseName(f)}_${toolTitles[tool]||tool}.${ext}`;
         tick(20);
@@ -925,7 +954,18 @@
               const key=p.position||'bottom-center';
               pg.drawText(text,{x:xByPos[key]??(width-tw)/2,y:yByPos[key]??margin,size,font,color:PDFLib.rgb(0.2,0.2,0.2)});
             }
-            else if (tool==='watermark') { const [r,g,b]=hex(p.color); const text=p.text||'水印文字'; const font=await C.textFont(doc,text); const size=Number(p.fontSize??18); const gap=Math.max(size*0.5,size*Number(p.spacing??10)); const stepX=Math.max(size,font.widthOfTextAtSize(text,size)+gap); const stepY=Math.max(size,font.heightAtSize(size)+gap); const rows=p.repeat?Math.max(1,Math.ceil(height/stepY)):1; const cols=p.repeat?Math.max(1,Math.ceil(width/stepX)):1; const offsetX=p.repeat?(width-(cols-1)*stepX)/2:width/2; const offsetY=p.repeat?(height-(rows-1)*stepY)/2:height/2; const centers=p.repeat ? Array.from({length:rows*cols},(_,i)=>({x:offsetX+(i%cols)*stepX,y:offsetY+Math.floor(i/cols)*stepY})) : [{x:offsetX,y:offsetY}]; for(const c of centers){ const m=watermarkTextMatrix(font,text,size,Number(p.rotation??-45)); pg.drawText(text,{x:c.x+m.x,y:c.y+m.y,size,font,color:PDFLib.rgb(r,g,b),rotate:m.rotate,opacity:Number(p.opacity??0.2)}); } }
+            else if (tool==='watermark') {
+              const [r,g,b]=hex(p.color);
+              const text=p.text||'水印文字';
+              const font=await C.textFont(doc,text);
+              const size=Number(p.fontSize??18);
+              const tw=font.widthOfTextAtSize(text,size);
+              const th=font.heightAtSize(size);
+              for (const c of watermarkLayout(p,width,height,tw,th)) {
+                const m=watermarkTextMatrix(font,text,size,Number(p.rotation??-45));
+                pg.drawText(text,{x:c.x+m.x,y:c.y+m.y,size,font,color:PDFLib.rgb(r,g,b),rotate:m.rotate,opacity:Number(p.opacity??0.2)});
+              }
+            }
             else if (tool==='signature') { if (sigTargets.has(i+1)) await drawSignatureOnPage(doc, pg, p); }
             tick(20+Math.round(70*(i+1)/pages.length));
           }

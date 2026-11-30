@@ -63,7 +63,7 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .tool-grid { flex:1; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; padding:10px 12px; align-content:start }
 .tool-tile { display:flex; align-items:center; gap:8px; padding:9px; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:8px; transition:.12s; min-height:54px }
 .tool-tile:hover:not(:disabled) { border-color:var(--accent); box-shadow:var(--shadow); transform:translateY(-1px) }
-.tool-tile.disabled { opacity:.5; background:var(--surface-2) }
+.tool-tile.disabled { opacity:.7; background:var(--surface-2) }
 .tool-ico { font-size:18px; flex:0 0 24px; text-align:center }
 .tool-txt { display:flex; flex-direction:column; min-width:0 }
 .tool-txt b { font-size:12px }
