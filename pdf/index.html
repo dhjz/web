@@ -54,7 +54,7 @@
               <div v-for="(f, i) in visibleFiles" :key="f.id" class="file-row" :class="{selected:selected.has(f.id)}" @click="toggleSelect(f.id)">
                 <span class="check" :class="{on:selected.has(f.id)}">{{ selected.has(f.id) ? '✓' : '' }}</span>
                 <span class="file-ext" :class="extClass(f.name)">{{ extLabel(f.name) }}</span>
-                <span class="file-meta"><span class="file-name" :title="f.name">{{f.name}}</span><span class="muted small">{{ fmtSize(f.size) }} ·{{ fmtTime(f.time) }}<span v-if="f.pages">·{{ f.pages }}页</span></span></span>
+                <span class="file-meta"><span class="file-name" :title="f.name">{{f.name}}</span><span class="muted small">{{ fmtSize(f.size) }} ·{{ fmtTime(f.time) }}<span v-if="f.pages">· {{ f.pages }}页</span></span></span>
                 <span class="row-moves"><button class="row-move" :disabled="i===0" @click.stop="moveFileUp(f.id)" title="上移">▲</button><button class="row-move" :disabled="i===visibleFiles.length-1" @click.stop="moveFileDown(f.id)" title="下移">▼</button></span>
                 <button class="row-preview" @click.stop="previewFile(f)" title="预览">👁</button>
                 <button class="row-x" @click.stop="removeFile(f.id)" title="移除">✕</button>
@@ -119,7 +119,10 @@
                 <div class="watermark-fields">
                   <div v-for="p in dialog.params" :key="p.key" v-show="paramVisible(p)" class="field">
                   <label>{{p.label}}</label>
-                  <select v-if="p.type==='select'" v-model="dialog.form[p.key]"><option v-for="o in p.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
+                  <div v-if="p.type==='select' && p.options.length<=3" class="radio-group">
+                    <label v-for="o in p.options" :key="o.value" class="radio-item"><input type="radio" :name="'p-'+p.key" :value="o.value" v-model="dialog.form[p.key]" /> {{o.label}}</label>
+                  </div>
+                  <select v-else-if="p.type==='select'" v-model="dialog.form[p.key]"><option v-for="o in p.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
                 <input v-else-if="p.type==='number'" type="number" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value, $event.target)" @change="commitParam(p, $event.target.value, $event.target)" :min="p.min" :max="p.max" :step="p.step||1" />
                 <div v-else-if="p.type==='numberRange'" class="number-range">
                   <input class="nr-slider" type="range" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value)" :min="p.min" :max="p.max" :step="p.step||1" />
@@ -152,7 +155,10 @@
                 <div class="signature-fields">
                   <div v-for="p in dialog.params" :key="p.key" v-show="paramVisible(p)" class="field">
                     <label>{{p.label}}</label>
-                    <select v-if="p.type==='select'" v-model="dialog.form[p.key]"><option v-for="o in p.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
+                    <div v-if="p.type==='select' && p.options.length<=3" class="radio-group">
+                      <label v-for="o in p.options" :key="o.value" class="radio-item"><input type="radio" :name="'p-'+p.key" :value="o.value" v-model="dialog.form[p.key]" /> {{o.label}}</label>
+                    </div>
+                    <select v-else-if="p.type==='select'" v-model="dialog.form[p.key]"><option v-for="o in p.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
                     <input v-else-if="p.type==='number'" type="number" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value, $event.target)" @change="commitParam(p, $event.target.value, $event.target)" :min="p.min" :max="p.max" :step="p.step||1" />
                     <div v-else-if="p.type==='numberRange'" class="number-range">
                       <input class="nr-slider" type="range" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value)" :min="p.min" :max="p.max" :step="p.step||1" />
@@ -208,7 +214,10 @@
               <div class="param-file" v-if="dialog.payload.files.length"><b>已选文件：</b> {{ dialog.payload.files.map(f=>f.name).join('、') }}</div>
               <div v-for="p in dialog.params" :key="p.key" v-show="paramVisible(p)" class="field">
                 <label>{{p.label}}</label>
-                <select v-if="p.type==='select'" v-model="dialog.form[p.key]"><option v-for="o in p.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
+                <div v-if="p.type==='select' && p.options.length<=3" class="radio-group">
+                  <label v-for="o in p.options" :key="o.value" class="radio-item"><input type="radio" :name="'p-'+p.key" :value="o.value" v-model="dialog.form[p.key]" /> {{o.label}}</label>
+                </div>
+                <select v-else-if="p.type==='select'" v-model="dialog.form[p.key]"><option v-for="o in p.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
                 <input v-else-if="p.type==='number'" type="number" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value, $event.target)" @change="commitParam(p, $event.target.value, $event.target)" :min="p.min" :max="p.max" :step="p.step||1" />
                 <div v-else-if="p.type==='numberRange'" class="number-range">
                   <input class="nr-slider" type="range" :value="dialog.form[p.key]" @input="setParam(p, $event.target.value)" :min="p.min" :max="p.max" :step="p.step||1" />

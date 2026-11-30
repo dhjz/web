@@ -111,7 +111,7 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .watermark-preview { min-width:0; min-height:0; margin-bottom:0; padding:8px 10px; display:flex; flex-direction:column; background:var(--surface-2); border:1px solid var(--line); border-radius:9px }
 .watermark-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:min-content; gap:8px 14px }
 .field { margin-bottom:12px }
-.field label { display:block; font-size:12px; font-weight:700; margin-bottom:5px; color:var(--muted) }
+.field label { display:block; font-size:13px; font-weight:700; margin-bottom:5px; color:var(--muted) }
 .field input[type=text],.field input[type=number],.field input[type=password],.field select,.field textarea { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:7px; background:var(--surface); outline:none; font:inherit; color:inherit }
 .field input:focus,.field select:focus,.field textarea:focus { border-color:var(--accent) }
 .field input[type=color] { width:60px; height:34px; padding:2px; border:1px solid var(--line); border-radius:6px; background:none }
@@ -119,9 +119,13 @@ button:disabled { opacity:.45; cursor:not-allowed }
 .rangeline { display:flex; align-items:center; gap:10px }
 .rangeline input[type=range] { flex:1 }
 .range-val { min-width:54px; text-align:right; font-size:13px; font-weight:700; color:var(--text) }
-.checkline { display:flex; align-items:center; gap:8px; font-size:12px }
+.checkline { display:flex; align-items:center; gap:8px; font-size:13px }
 .field-hint { margin-top:5px; font-size:11px; line-height:1.5; color:var(--muted); word-break:break-word }
 .text-composer textarea { min-height:46vh; font-family:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace; font-size:12px; line-height:1.6 }
+.radio-group { display:flex; flex-wrap:wrap; gap:6px 14px; padding:4px 0 }
+.radio-item { display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; color:var(--text); line-height:1.5 }
+.radio-item input { accent-color:var(--accent); margin:0; flex:0 0 auto }
+.signature-fields .radio-group, .watermark-fields .radio-group { grid-column:1 / -1 }
 .param-file { background:var(--surface-2); padding:8px 10px; border-radius:7px; font-size:12px; margin-bottom:14px; word-break:break-all }
 .result-list { display:flex; flex-direction:column; gap:8px }
 .result-row { display:flex; align-items:center; gap:10px; padding:8px; border:1px solid var(--line); border-radius:7px }
@@ -181,6 +185,7 @@ button:disabled { opacity:.45; cursor:not-allowed }
   .row-preview { padding: 3px; }
   .file-tools,.file-actions { flex-wrap:wrap }
   .file-tools .mini-select { flex:0 0 auto }
+  .field label, .checkline { font-size: 12px; }
   .tool-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:6px 10px; max-height: 27vh; }
   .tool-tile { padding: 4px 6px; min-height: 30px; }
   .tool-txt b { font-size:12px }

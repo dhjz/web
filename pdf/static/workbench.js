@@ -97,7 +97,7 @@
                           { key:'outputMode', label:'输出方式', type:'select', def:'separate', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
                           { ...PASSWORD, hint:'多个 PDF 使用同一密码；留空表示未加密' } ],
     'image-to-pdf': [],
-    'text-to-pdf': [ { key:'mode', label:'输出方式', type:'select', def:'print', options:[{value:'print',label:'浏览器打印（排版最忠实，需手动另存为 PDF）'},{value:'image',label:'图片版 PDF（不可复制，直接生成文件）'},{value:'text',label:'文本版 PDF（可复制，直接生成文件）'}] },
+    'text-to-pdf': [ { key:'mode', label:'输出方式', type:'select', def:'print', options:[{value:'print',label:'浏览器打印'},{value:'image',label:'图片版 PDF'},{value:'text',label:'文本版 PDF'}] },
                      { key:'custom', label:'开启自定义排版（减少页数）', type:'check', def:false },
                      { key:'trimBlankLines', label:'删除空行', type:'check', def:false, hint:'勾选后自动移除纯空白行' },
                      { key:'fontSize', label:'字号（pt）', type:'number', def:10, min:5, max:72, step:0.5, showIf:{key:'custom',value:true} },
