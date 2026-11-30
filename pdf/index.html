@@ -15,7 +15,7 @@
         <div class="titlebar-left"><span class="app-icon">📄</span><strong>PDF 工作台</strong><span class="title-sep"></span><span class="muted titlebar-sub">本地离线 · 文件不上传</span></div>
         <div class="titlebar-right">
           <button class="tiny-btn" @click="openHttpLoad" title="从 HTTP 地址加载 PDF 二进制数据"><span class="http-label-full">🌐 从 HTTP 加载 PDF（二进制）</span><span class="http-label-short">🌐 HTTP 加载</span></button>
-          <span class="badge" :class="badgeClass">{{ statsText }}</span>
+          <span class="badge hide-sm" :class="badgeClass">{{ statsText }}</span>
           <button class="icon-btn" @click="toggleTheme" :title="dark?'切换浅色':'切换深色'">{{ dark ? '☀️' : '🌙' }}</button>
         </div>
       </header>
@@ -24,7 +24,7 @@
           <div class="pane file-pane">
             <div class="pane-head">
               <span class="pane-title">📁 文件列表</span>
-              <span class="muted small" v-if="files.length">按列表顺序处理 · {{ files.length }} 个文件</span>
+              <span class="muted small hide-sm" v-if="files.length">按列表顺序处理 · {{ files.length }} 个文件</span>
               <span class="flex1"></span>
               <button class="tiny-btn" @click="pickFiles" title="上传文件">＋ 添加</button>
               <button class="tiny-btn" @click="clearFiles" :disabled="!files.length" title="清空文件列表">🗑</button>
