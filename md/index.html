@@ -22,6 +22,7 @@
   <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/prism/1.30.0/components/prism-markdown.min.js"></script>
   <link rel="stylesheet" href="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/prism/1.30.0/plugins/line-numbers/prism-line-numbers.min.css" />
   <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/prism/1.30.0/plugins/line-numbers/prism-line-numbers.min.js"></script>
+  <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/html-to-image/1.11.13/html-to-image.min.js"></script>
   
   <!-- Marked.js Markdown解析器 -->
   <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/marked/16.1.2/lib/marked.umd.min.js"></script>
@@ -223,6 +224,8 @@
               <div class="menu-sep"></div>
               <button class="menu-item" @click="exportPdf()">📄 转 PDF<small>浏览器打印，文字可复制</small></button>
               <button class="menu-item" @click="exportHtml()">🌐 转 HTML<small>沿用当前主题与字号，图片内嵌</small></button>
+              <button class="menu-item" @click="exportImage('jpeg')">🖼️ 转 JPG<small>导出图片，质量 90%</small></button>
+              <button class="menu-item" @click="exportImage('png')">🖼️ 转 PNG<small>导出图片，无损清晰</small></button>
               <div class="menu-sep" v-if="showClearCacheBtn"></div>
               <button class="menu-item" v-if="showClearCacheBtn" @click="clearCache">🗑️ 清除缓存<small>清空本地历史记录</small></button>
             </div>
@@ -527,6 +530,115 @@
           const opts = { filename: name + '.html', onStatus: msg => tip(msg) };
           Promise.resolve(window.ToPdf.toHtml(content, opts))
             .catch(err => tip('HTML 导出失败：' + ((err && err.message) || err), 4500));
+        },
+        exportImage(format) {
+          const source = this.$refs.markdownContent;
+          const tip = (msg, duration) => this.showTooltip(msg, Math.max(10, window.innerWidth / 2 - 140), window.innerHeight / 2, duration || 2500);
+          const lib = window.htmlToImage;
+          if (!lib || typeof lib.toPng !== 'function') return tip('html-to-image 未加载');
+          if (!this.showContent || !source || !source.innerHTML.trim()) return tip('没有可导出的文档');
+          const input = window.prompt('请输入导出宽度（像素）', '1000');
+          if (input === null) return;
+          const width = Math.min(8000, Math.max(300, parseInt(input, 10) || 1000));
+          const isJpeg = format === 'jpeg';
+          const name = this.currentFile && this.currentFile.name
+            ? this.currentFile.name.replace(/\.[^.]+$/, '')
+            : 'document';
+          const filename = name + (isJpeg ? '.jpg' : '.png');
+          tip('正在生成' + (isJpeg ? ' JPG' : ' PNG') + '…', 8000);
+
+          const restore = [];
+          const saveStyle = (el, props) => {
+            const old = {};
+            props.forEach(p => { old[p] = el.style[p]; });
+            restore.push(() => props.forEach(p => { el.style[p] = old[p]; }));
+          };
+          saveStyle(source, ['display', 'width', 'maxWidth', 'height', 'maxHeight', 'overflow', 'padding']);
+          source.style.display = 'block';
+          source.style.width = width + 'px';
+          source.style.maxWidth = 'none';
+          source.style.height = 'auto';
+          source.style.maxHeight = 'none';
+          source.style.overflow = 'visible';
+          source.style.padding = '0 24px 24px';
+          source.querySelectorAll('pre').forEach(pre => {
+            saveStyle(pre, ['height', 'maxHeight', 'overflow']);
+            pre.style.height = 'auto';
+            pre.style.maxHeight = 'none';
+            pre.style.overflow = 'visible';
+          });
+
+          const blobImages = Array.from(source.querySelectorAll('img')).filter(img => /^blob:/i.test(img.getAttribute('src') || ''));
+          Promise.all(blobImages.map(img => {
+            const oldSrc = img.getAttribute('src');
+            return window.fetch(oldSrc)
+              .then(res => res.blob())
+              .then(blob => new Promise(resolve => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => resolve(null);
+                reader.readAsDataURL(blob);
+              }))
+              .then(dataUrl => {
+                if (!dataUrl) return;
+                img.setAttribute('src', dataUrl);
+                restore.push(() => {
+                  if (img.getAttribute('src') === dataUrl) img.setAttribute('src', oldSrc);
+                });
+              })
+              .catch(() => {});
+          })).then(() => {
+            const height = source.scrollHeight || source.offsetHeight;
+            const renderRatio = 2;
+            const opts = {
+              width,
+              height,
+              pixelRatio: renderRatio,
+              cacheBust: true,
+              skipFonts: true,
+              backgroundColor: window.getComputedStyle(document.body).backgroundColor || '#ffffff',
+              filter: node => {
+                if (!(node instanceof Element)) return true;
+                if (node.tagName === 'BUTTON') return false;
+                return !node.classList.contains('copy-button') && !node.classList.contains('mermaid-actions');
+              }
+            };
+            return lib.toPng(source, opts);
+          }).then(dataUrl => this.downscaleImage(dataUrl, width, isJpeg)).then(dataUrl => {
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = filename;
+            document.body.appendChild(a).click();
+            document.body.removeChild(a);
+            tip('图片已下载：' + filename + '（宽 ' + width + 'px，2x 超采样）');
+          }).catch(err => {
+            tip('图片生成失败：' + ((err && err.message) || err), 4500);
+          }).then(() => {
+            restore.reverse().forEach(fn => fn());
+          });
+        },
+        downscaleImage(dataUrl, targetWidth, isJpeg) {
+          return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const w = Math.max(1, Math.round(targetWidth));
+              const h = Math.max(1, Math.round(img.naturalHeight * w / (img.naturalWidth || 1)));
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, w, h);
+              try {
+                resolve(canvas.toDataURL(isJpeg ? 'image/jpeg' : 'image/png', isJpeg ? 0.9 : undefined));
+              } catch (e) {
+                reject(e);
+              }
+            };
+            img.onerror = () => reject(new Error('图片重采样失败'));
+            img.src = dataUrl;
+          });
         },
         triggerFileInput() {
           this.$refs.fileInput.click();
