@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HTML → 纯图片 PDF 工具</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #111827;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --brand: #2563eb;
+      --brand-dark: #1d4ed8;
+      --paper: #ffffff;
+      --panel: #f9fafb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f3f4f6;
+      color: var(--ink);
+      font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    /* 顶栏 */
+    .topbar {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 20px; background: var(--paper);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar h1 { margin: 0; font-size: 17px; }
+    .topbar .sub { color: var(--muted); font-size: 12px; }
+    .topbar .spacer { flex: 1; }
+    .btn {
+      height: 34px; padding: 0 14px; border-radius: 7px;
+      border: 1px solid #d1d5db; background: #fff; color: var(--ink);
+      font-weight: 600; font-size: 13px;
+    }
+    .btn:hover:not(:disabled) { background: #f3f4f6; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: var(--brand-dark); }
+    .btn.ghost { border-color: transparent; background: transparent; }
+
+    /* 主体：左右分栏 */
+    .layout {
+      display: grid; grid-template-columns: minmax(380px, 44%) 1fr;
+      gap: 0; height: calc(100vh - 63px);
+    }
+    .left, .right { min-width: 0; display: flex; flex-direction: column; }
+    .left { border-right: 1px solid var(--line); background: var(--paper); }
+    .panel-head {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 12px 16px; border-bottom: 1px solid var(--line);
+    }
+    .panel-head h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .panel-head .spacer { flex: 1; }
+    .panel-head .hint { font-size: 12px; color: var(--muted); }
+
+    /* URL 拉取 + 代理 */
+    .fetch-bar { padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .fetch-bar .row { display: flex; gap: 8px; }
+    .fetch-bar .row + .row { margin-top: 8px; }
+    .fetch-bar input[type="text"] {
+      flex: 1; min-width: 0; height: 34px; padding: 0 10px;
+      border: 1px solid #d1d5db; border-radius: 7px; background: #fff;
+    }
+    .fetch-bar label { font-size: 12px; color: var(--muted); white-space: nowrap; align-self: center; }
+    .fetch-bar details { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .fetch-bar details summary { cursor: pointer; user-select: none; }
+    .fetch-bar details input { width: 100%; margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    textarea#html-input {
+      flex: 1; min-height: 180px; width: 100%; resize: none; border: 0;
+      padding: 16px; outline: none; background: #fff; color: var(--ink);
+      font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      tab-size: 2;
+    }
+
+    /* 参数设置 */
+    .settings { border-top: 1px solid var(--line); max-height: 42%; overflow-y: auto; }
+    .settings h2 {
+      margin: 0; padding: 10px 16px; font-size: 13px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--line);
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 16px; padding: 14px 16px;
+    }
+    .grid .full { grid-column: 1 / -1; }
+    .field label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+    .field input[type="text"], .field input[type="number"], .field select {
+      width: 100%; height: 32px; padding: 0 8px;
+      border: 1px solid #d1d5db; border-radius: 7px; background: #fff;
+    }
+    .field input[type="range"] { width: 100%; accent-color: var(--brand); }
+    .range-row { display: flex; align-items: center; gap: 8px; }
+    .range-row input[type="range"] { flex: 1; min-width: 0; }
+    .range-row input[type="number"] { width: 82px; flex: none; }
+    .field .value { color: var(--brand); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .field label.check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .field input[type="checkbox"] { width: auto; height: auto; accent-color: var(--brand); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
+    dialog#code-dialog {
+      width: min(760px, 92vw); max-height: 82vh; padding: 0;
+      border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.25);
+    }
+    dialog#code-dialog::backdrop { background: rgba(17,24,39,.45); }
+    .code-head {
+      display: flex; align-items: center; gap: 8px;
+      padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--paper);
+    }
+    .code-head h2 { margin: 0; font-size: 16px; }
+    .code-head .spacer { flex: 1; }
+    .code-body { padding: 20px 24px 24px; background: #0f172a; }
+    pre#code-block {
+      margin: 0; padding: 18px; max-height: calc(82vh - 130px); overflow: auto;
+      border-radius: 10px; color: #e2e8f0; background: #0f172a;
+      font: 14px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      tab-size: 2; white-space: pre;
+    }
+    .status {
+      margin: 0; min-height: 20px; padding: 8px 16px; border-top: 1px solid var(--line);
+      font-size: 12px; color: var(--muted); word-break: break-all;
+    }
+    .status.error { color: #dc2626; background: #fef2f2; }
+    .status.ok { color: #059669; background: #ecfdf5; }
+
+    /* 右侧预览 */
+    .right { background: #e5e7eb; }
+    .preview-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; padding: 12px; }
+    #preview-stage {
+      position: relative; width: 100%; height: 100%; overflow: hidden;
+      background: #fff; box-shadow: 0 6px 24px rgba(17,24,39,.12);
+    }
+    iframe#preview {
+      --preview-margin: 0px;
+      position: absolute; top: var(--preview-margin); left: var(--preview-margin);
+      display: block;
+      width: calc(100% - var(--preview-margin) - var(--preview-margin));
+      height: calc(100% - var(--preview-margin) - var(--preview-margin));
+      background: #fff; border: 0;
+    }
+    .guide { position: absolute; display: none; pointer-events: none; box-sizing: border-box; }
+    .guide > span {
+      position: absolute; top: -18px; left: 0; padding: 0 5px;
+      border-radius: 4px; background: rgba(255,255,255,.9);
+      font-size: 11px; line-height: 16px;
+    }
+    #margin-guide { border: 1px dashed #ef4444; }
+    #margin-guide > span { color: #ef4444; }
+    #padding-guide { border: 1px dashed #2563eb; }
+    #padding-guide > span { color: #2563eb; }
+
+    /* 说明弹窗 */
+    dialog#help {
+      width: min(640px, 92vw); max-height: 82vh; padding: 0;
+      border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.25);
+    }
+    dialog#help::backdrop { background: rgba(17,24,39,.45); }
+    .help-body { padding: 20px 24px 28px; overflow-y: auto; max-height: calc(82vh - 60px); }
+    .help-body h2 { margin: 0 0 12px; font-size: 18px; }
+    .help-body h3 { margin: 18px 0 6px; font-size: 14px; color: var(--brand); }
+    .help-body ul { margin: 6px 0; padding-left: 20px; }
+    .help-body li { margin: 4px 0; }
+    .help-body code {
+      background: #eef2ff; color: var(--brand); padding: 1px 5px; border-radius: 4px;
+      font-size: 12px;
+    }
+    .help-head {
+      display: flex; align-items: center; padding: 14px 24px;
+      border-bottom: 1px solid var(--line);
+    }
+    .help-head h2 { font-size: 16px; margin: 0; }
+    .help-head .spacer { flex: 1; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; height: auto; }
+      .left { border-right: 0; }
+      .settings { max-height: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="topbar">
+  <h1>HTML → 纯图片 PDF 工具</h1>
+  <span class="sub">html-to-image + img-to-pdf</span>
+  <span class="spacer"></span>
+  <button class="btn" id="btn-reset" type="button">重置参数</button>
+  <button class="btn" id="btn-help" type="button">说明与限制</button>
+  <button class="btn" id="btn-code" type="button">预览代码</button>
+  <button class="btn primary" id="btn-export-pdf" type="button">导出 PDF</button>
+  <button class="btn" id="btn-export-png" type="button">导出 PNG</button>
+  <button class="btn" id="btn-export-jpg" type="button">导出 JPG</button>
+</div>
+
+<div class="layout">
+  <!-- 左：输入 + 参数 -->
+  <section class="left" aria-label="输入与设置">
+    <div class="panel-head">
+      <h2>HTML 源码</h2>
+      <span class="hint" id="line-count">0 行</span>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="btn-sample" type="button">填入示例</button>
+      <button class="btn ghost" id="btn-clear" type="button">清空</button>
+      <button class="btn" id="btn-render" type="button">渲染</button>
+    </div>
+
+    <div class="fetch-bar">
+      <div class="row">
+        <label for="url-input">URL</label>
+        <input id="url-input" type="text" placeholder="https://example.com/page.html" />
+        <button class="btn" id="btn-fetch" type="button">拉取</button>
+      </div>
+      <details open>
+        <summary>代理设置（拉取 HTML 与页面内资源共用）</summary>
+        <input id="proxy-input" type="text" value="https://x.199311.xyz/" />
+        <div style="margin-top:4px">拼接规则：<code>代理地址 + 原始 URL</code>；含 <code>?url=</code> 则用 <code>代理 + encodeURIComponent(原始 URL)</code>。留空则直连。</div>
+      </details>
+    </div>
+
+    <textarea id="html-input" spellcheck="false" placeholder="在此粘贴 HTML 源码，或点「填入示例 / 拉取 URL」…"></textarea>
+
+    <div class="settings">
+      <h2>导出参数</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="opt-format">图片格式</label>
+          <select id="opt-format">
+            <option value="jpeg">JPEG（/DCTDecode，体积小）</option>
+            <option value="png">PNG（/FlateDecode，无损透明）</option>
+            <option value="auto">自动（奇偶页混排演示）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="opt-page-size">页面尺寸</label>
+          <select id="opt-page-size">
+            <option value="a4">A4（595 × 842 pt）</option>
+            <option value="letter">Letter（612 × 792 pt）</option>
+            <option value="a5">A5（420 × 595 pt）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="opt-quality">JPEG 质量：<span class="value" id="quality-value">0.92</span></label>
+          <input id="opt-quality" type="range" min="0.5" max="1" step="0.01" value="0.92" />
+        </div>
+        <div class="field">
+          <label for="opt-scale">清晰度（像素比）：<span class="value" id="scale-value">2×</span></label>
+          <input id="opt-scale" type="range" min="1" max="3" step="0.5" value="2" />
+        </div>
+        <div class="field">
+          <label for="opt-width">页面内容宽度（px）：<span class="value" id="width-value">900</span></label>
+          <div class="range-row">
+            <input id="opt-width-range" type="range" min="300" max="3000" step="10" value="900" aria-label="页面内容宽度滑块" />
+            <input id="opt-width" type="number" min="300" max="3000" step="10" value="900" aria-label="页面内容宽度" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="opt-margin">边距（px）：<span class="value" id="margin-value">12</span></label>
+          <input id="opt-margin" type="range" min="0" max="120" step="4" value="12" />
+        </div>
+        <div class="field">
+          <label for="opt-padding">内边距（px）：<span class="value" id="padding-value">20</span></label>
+          <input id="opt-padding" type="range" min="0" max="120" step="4" value="20" />
+        </div>
+        <div class="field">
+          <label for="opt-bg">背景色</label>
+          <input id="opt-bg" type="text" value="#ffffff" />
+        </div>
+        <div class="field">
+          <label class="check" for="opt-debug"><input id="opt-debug" type="checkbox" checked /> 调试日志（debug）</label>
+        </div>
+        <div class="field">
+          <label class="check" for="opt-png-compress"><input id="opt-png-compress" type="checkbox" checked /> PNG 压缩（UPNG 量化）</label>
+        </div>
+        <div class="field full">
+          <label for="opt-selector">分页选择器（留空则按高度自动分页）</label>
+          <input id="opt-selector" type="text" placeholder="留空自动分页；可填节点选择器（每个节点一页）" />
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btn-auto-split" type="button">按高度估算分页</button>
+        <button class="btn" id="btn-download-html" type="button">下载 HTML</button>
+      </div>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </section>
+
+  <!-- 右：iframe 预览 -->
+  <section class="right" aria-label="预览">
+    <div class="panel-head">
+      <h2>预览（iframe）</h2>
+      <span class="hint" id="preview-info">尚未渲染</span>
+    </div>
+    <div class="preview-wrap">
+      <div id="preview-stage">
+        <iframe id="preview" title="HTML 预览" sandbox="allow-same-origin"></iframe>
+        <div class="guide" id="margin-guide"><span>边距 12px</span></div>
+        <div class="guide" id="padding-guide"><span>内边距 20px</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="help">
+  <div class="help-head">
+    <h2>工具说明与限制</h2>
+    <span class="spacer"></span>
+    <button class="btn ghost" id="btn-help-close" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div class="help-body">
+    <h3>这个工具做什么</h3>
+    <p>把粘贴（或 URL 拉取）的 HTML 在 iframe 中渲染，再用 <code>html-to-image</code> 将 DOM 光栅化为图片，最后由 <code>img-to-pdf</code>（约 9.8 KB，零依赖）封装成 <strong>纯图片格式 PDF</strong>。每页只有一张图，没有文字对象，中文 / CSS / SVG / 图表所见即所得。</p>
+    <h3>核心限制</h3>
+    <ul>
+      <li><strong>只支持图片 PDF</strong>：生成的是截图，不能搜索、复制文字，无书签、表单、链接、加密、矢量文字层。需要文字层请用 purepdf / pdf-lib。</li>
+      <li><strong>图片格式仅 JPEG / PNG</strong>：JPEG 走 <code>/DCTDecode</code>（有损、体积小），PNG 走 <code>/FlateDecode + /SMask</code>（无损、支持透明，照片类体积偏大）。自动模式奇偶页交替仅为演示混排。</li>
+      <li><strong>PNG 压缩（UPNG 量化）</strong>：使用 UPNG 同款 PCA 递归分割量化（256 色）+ 浏览器原生 deflate，不依赖 UPNG / pako；量化有损，渐变和照片可能出现色带，压缩后更大则保留原图。</li>
+      <li><strong>页面尺寸固定</strong>：A4 / Letter / A5，图片等比缩放居中，不拉伸变形；自定义尺寸需改源码。</li>
+      <li><strong>边距与内边距</strong>：边距是 PDF 页面四周留白（PNG / JPG 无页面概念，不额外留白）；内边距在选择器模式下作为节点内边距写入捕获图片，所以 PDF / PNG / JPG 都会带上它，自动分页时作为每页高度缓冲。预览中的红/蓝虚线分别标注边距与内边距，数值随参数实时更新。</li>
+      <li><strong>超大 DOM</strong> 可能很慢或失败：请调低「清晰度」或 JPEG 质量；单页内容过高时先用「按高度估算分页」。</li>
+      <li><strong>字体</strong>：Web Font 需能访问（会用代理拉取并内联）；系统字体以本机渲染为准，不同设备可能不一致。</li>
+      <li><strong>iframe 脚本</strong>：出于安全考虑预览不执行脚本；依赖 JS 动态生成的内容需在来源页面先渲染好，或粘贴渲染后的 HTML。</li>
+    </ul>
+    <h3>代理怎么用</h3>
+    <ul>
+      <li>拉取 HTML：请求地址 = <code>代理地址 + 原始 URL</code>。</li>
+      <li>若代理地址含 <code>?url=</code>，则拼成 <code>代理 + encodeURIComponent(原始 URL)</code>，例如 <code>http://127.0.0.1?url=https%3A%2F%2Fexample.com</code>。</li>
+      <li>页面内图片 / 字体 / CSS 等子资源：html-to-image 的 <code>fetchRequestInit</code> 会把它们的请求也经同一代理转发，解决跨域。</li>
+      <li>默认代理 <code>https://x.199311.xyz/</code>，支持 <code>https://x.199311.xyz/原始url</code> 形式；留空则直连。</li>
+      <li>代理仅做 URL 拼接，不绕过 HTTPS 证书校验；目标站点的其它限制（robots、鉴权）不受影响。</li>
+    </ul>
+    <h3>分页方式</h3>
+    <ul>
+      <li>填了选择器（如 <code>.page</code>）：每个匹配节点导出为一页，匹配不到时自动改用分页；也可直接传元素：<code>nodes: [el1, el2]</code>、把 <code>selector</code> 传成元素 / 元素列表，或直接把 <code>root</code> 传成单个元素 / 选择器字符串（取第一个匹配；可用 <code>document</code> 指定查找范围）；元素须属于 <code>root</code> 文档。</li>
+      <li>留空或选择器未匹配：<strong>不改动 DOM 结构</strong>，按内容宽度把整页捕获成一张长图，再按元素 / 表格行边界切片成多页。因此 <code>body &gt;</code>、<code>:nth-child</code>、兄弟选择器、百分比高度、grid / flex 父子关系、CSS 计数器等样式与预览完全一致；切点优先停在块或表格行边界，不切断行。填了选择器且匹配到节点：每个节点导出为一页，临时应用宽度 / 内边距并在捕获后还原。</li>
+    </ul>
+  </div>
+</dialog>
+
+<dialog id="code-dialog">
+  <div class="code-head">
+    <h2>实时导出代码</h2>
+    <span class="spacer"></span>
+    <button class="btn" id="btn-copy-code" type="button">复制代码</button>
+    <button class="btn ghost" id="btn-code-close" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div class="code-body"><pre id="code-block"><code id="code-preview"></code></pre></div>
+</dialog>
+
+<script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/html-to-image/1.11.13/html-to-image.min.js"></script>
+<script src="./static/html-to-pdf.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const DEFAULT_PROXY = 'https://x.199311.xyz/';
+  const SAMPLE_HTML = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #111827; background: #fff; }
+  body > header { padding: 30px; border-radius: 0 0 18px 18px; color: #fff; background: linear-gradient(120deg,#4f46e5,#7c3aed 46%,#db2777); box-shadow: 0 12px 30px rgba(79,70,229,.22); }
+  body > header h1 { margin: 0 0 6px; font-size: 32px; }
+  body > header p { margin: 0; opacity: .86; }
+  body > main { padding: 24px 30px 40px; }
+  body > main > section + section { margin-top: 26px; padding-top: 22px; border-top: 1px dashed #dbe3ee; }
+  body > footer { display: flex; justify-content: space-between; padding: 18px 30px; border-top: 1px solid #e5e7eb; color: #94a3b8; font-size: 12px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .pill { padding: 4px 11px; border-radius: 999px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.28); font-size: 12px; font-weight: 600; }
+  .section-title { display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; font-size: 16px; }
+  .section-title::before { content: ''; width: 4px; height: 16px; border-radius: 2px; background: #4f46e5; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { position: relative; padding: 20px; overflow: hidden; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; }
+  .card:nth-child(even) { background: #f8fafc; }
+  .card::after { content: ''; position: absolute; right: -18px; top: -18px; width: 62px; height: 62px; border-radius: 50%; background: var(--accent,#eef2ff); opacity: .28; }
+  .card b { position: relative; display: block; font-size: 28px; color: var(--ink,#4f46e5); }
+  .card span { position: relative; color: #6b7280; font-size: 13px; }
+  .card .delta { position: relative; display: block; margin-top: 6px; color: #059669; font-size: 12px; font-weight: 600; }
+  .card.warn .delta { color: #dc2626; }
+  .viz-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 16px; }
+  .panel { padding: 20px; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; }
+  .panel h3 { margin: 0 0 14px; font-size: 14px; }
+  .panel svg { display: block; width: 100%; height: auto; }
+  .banner { height: 120px; margin-top: 16px; border-radius: 12px; overflow: hidden; }
+  .banner > div { height: 100%; display: flex; align-items: center; padding: 0 20px; color: #fff; background: linear-gradient(90deg,#0f172a,#312e81); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; color: #6b7280; font-size: 12px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; }
+  .progress-row { display: grid; grid-template-columns: 96px 1fr 46px; align-items: center; gap: 10px; margin: 12px 0; color: #6b7280; font-size: 12px; }
+  .track { height: 8px; border-radius: 999px; background: #eef2f7; overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 999px; background: var(--bar,#4f46e5); }
+  .canvas-panel { margin-top: 16px; padding: 20px; border-radius: 14px; background: linear-gradient(135deg,#0f172a,#312e81); color: #e2e8f0; }
+  .canvas-panel h3 { margin: 0 0 12px; color: #fff; font-size: 14px; }
+  #sample-canvas { display: block; width: 100%; height: 160px; border-radius: 10px; background: #111827; }
+  .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .figure { margin: 0; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; background: #fff; }
+  .figure img { display: block; width: 100%; height: 160px; object-fit: cover; }
+  .figure figcaption { padding: 8px 12px; border-top: 1px solid #e5e7eb; background: #fafafa; color: #6b7280; font-size: 12px; }
+  .callout { margin-top: 20px; padding: 14px 18px; border: 1px solid #fed7aa; border-radius: 12px; background: linear-gradient(90deg,#fff7ed,#fef2f2); color: #9a3412; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; }
+  th { background: #f8fafc; color: #64748b; font-size: 12px; letter-spacing: .04em; }
+  td { font-size: 13px; }
+  tbody tr:nth-child(even) { background: #fafafa; }
+  .status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .status.good { background: #ecfdf5; color: #059669; }
+  .status.mid { background: #fffbeb; color: #d97706; }
+  .status.bad { background: #fef2f2; color: #dc2626; }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .swatch { height: 84px; padding: 8px; border-radius: 12px; color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: flex-end; }
+  .steps { counter-reset: step; margin-top: 8px; }
+  .step { position: relative; padding: 6px 0 6px 30px; border-left: 2px solid #e2e8f0; }
+  .step::before { counter-increment: step; content: counter(step); position: absolute; left: -11px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: #4f46e5; color: #fff; font-size: 11px; line-height: 20px; text-align: center; }
+  .step b { font-size: 13px; }
+  .step span { display: block; color: #6b7280; font-size: 12px; }
+</style></head><body>
+  <header>
+    <h1>季度业务概览</h1>
+    <p>Q3 2026 · 常规网页结构（header / main / section / footer），没有人为分页标签</p>
+    <div class="tags"><span class="pill">纯图片 PDF</span><span class="pill">所见即所得</span><span class="pill">自动分页</span></div>
+  </header>
+
+  <main>
+    <section>
+      <h2 class="section-title">核心指标</h2>
+      <div class="cards">
+        <div class="card" style="--accent:#6366f1;--ink:#4f46e5"><b>12,842</b><span>新增用户</span><span class="delta">↑ 18.4% 环比</span></div>
+        <div class="card" style="--accent:#34d399;--ink:#059669"><b>¥ 486k</b><span>本季收入</span><span class="delta">↑ 12.7% 环比</span></div>
+        <div class="card warn" style="--accent:#fb7185;--ink:#e11d48"><b>99.95%</b><span>服务可用性</span><span class="delta">↓ 0.02% 环比</span></div>
+      </div>
+
+      <h2 class="section-title">趋势与目标</h2>
+      <div class="viz-grid">
+        <div class="panel">
+          <h3>活跃趋势 · SVG</h3>
+          <svg viewBox="0 0 600 120" role="img" aria-label="趋势图">
+            <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6366f1" stop-opacity=".28"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/></linearGradient></defs>
+            <polygon points="0,88 80,64 160,72 240,38 320,48 400,24 480,32 600,12 600,120 0,120" fill="url(#area)" />
+            <polyline points="0,88 80,64 160,72 240,38 320,48 400,24 480,32 600,12" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            <polyline points="0,102 80,94 160,98 240,82 320,86 400,70 480,74 600,58" fill="none" stroke="#ec4899" stroke-width="2" stroke-dasharray="5 5" />
+          </svg>
+          <div class="legend"><span><i style="background:#4f46e5"></i>本周</span><span><i style="background:#ec4899"></i>上周</span></div>
+        </div>
+        <div class="panel">
+          <h3>目标完成度</h3>
+          <div class="progress-row"><span>新增用户</span><span class="track"><i style="--bar:#4f46e5;width:82%"></i></span><b>82%</b></div>
+          <div class="progress-row"><span>本季收入</span><span class="track"><i style="--bar:#10b981;width:68%"></i></span><b>68%</b></div>
+          <div class="progress-row"><span>留存率</span><span class="track"><i style="--bar:#f59e0b;width:91%"></i></span><b>91%</b></div>
+          <div class="progress-row"><span>工单响应</span><span class="track"><i style="--bar:#ec4899;width:74%"></i></span><b>74%</b></div>
+        </div>
+      </div>
+
+      <div class="banner"><div>高度 100% 的响应式横幅 · flex 垂直居中</div></div>
+
+      <div class="canvas-panel">
+        <h3>Canvas 绘制 · 7 日活跃柱状图</h3>
+        <canvas id="sample-canvas" aria-label="Canvas 柱状趋势图"></canvas>
+      </div>
+
+      <h2 class="section-title">素材预览</h2>
+      <!-- 在线原图：https://img.199311.xyz/s/3.jpg；此处经默认代理加载，避免跨域导出失败。 -->
+      <div class="gallery">
+        <figure class="figure">
+          <img src="./static/5.jpg" alt="本地示例图" />
+          <figcaption>本地图片 · static/5.jpg</figcaption>
+        </figure>
+        <figure class="figure">
+          <img src="https://x.199311.xyz/https://img.199311.xyz/s/3.jpg" data-original-url="https://img.199311.xyz/s/3.jpg" alt="在线示例图" />
+          <figcaption>在线图片 · img.199311.xyz/s/3.jpg（经代理）</figcaption>
+        </figure>
+      </div>
+
+      <div class="callout">提示：以上元素包含渐变、SVG、Canvas、本地图片与在线图片，导出时全部按像素捕获，PDF 内没有文字对象。</div>
+    </section>
+
+    <section>
+      <h2 class="section-title">渠道数据（60 行，自动分页）</h2>
+      <table><thead><tr><th>渠道</th><th>访问量</th><th>转化率</th><th>状态</th></tr></thead><tbody>
+${Array.from({ length: 60 }, (_, i) => {
+  const names = ['自然搜索', '直接访问', '社交媒体', '付费投放', '邮件召回', '内容推荐', '合作伙伴', '应用商店'];
+  const name = names[i % names.length];
+  const visits = 42000 - i * 613 + (i * 137 % 900);
+  const rate = (2 + (i * 7 % 60) / 10).toFixed(1);
+  const cls = i % 7 === 0 ? 'bad' : i % 3 === 0 ? 'mid' : 'good';
+  const label = cls === 'bad' ? '待优化' : cls === 'mid' ? '观察' : '健康';
+  return `      <tr><td>${name} ${String(i + 1).padStart(2, '0')}</td><td>${visits.toLocaleString()}</td><td>${rate}%</td><td><span class="status ${cls}">${label}</span></td></tr>`;
+}).join('\n')}
+      </tbody></table>
+
+      <h2 class="section-title">主题配色</h2>
+      <div class="swatches">
+        <div class="swatch" style="background:#4f46e5">indigo</div>
+        <div class="swatch" style="background:#db2777">pink</div>
+        <div class="swatch" style="background:#0ea5e9">sky</div>
+        <div class="swatch" style="background:#10b981">emerald</div>
+        <div class="swatch" style="background:#f59e0b">amber</div>
+        <div class="swatch" style="background:#0f172a">slate</div>
+      </div>
+
+      <h2 class="section-title">本周节奏（CSS 计数器）</h2>
+      <div class="steps">
+        <div class="step"><b>需求评审</b><span>确认导出分页与尺寸参数</span></div>
+        <div class="step"><b>视觉验收</b><span>核对渐变、SVG 与 Canvas 呈现</span></div>
+        <div class="step"><b>批量导出</b><span>生成纯图片 PDF 与 PNG 长图</span></div>
+        <div class="step"><b>归档</b><span>下载文件并核对页数</span></div>
+      </div>
+
+      <div class="callout">Canvas 内容由外层页面绘制后注入 iframe，因此预览脚本仍保持关闭；导出时会自动重绘，避免分页后画布空白。</div>
+    </section>
+  </main>
+
+  <footer><span>HTML → IMAGE → PDF</span><span>常规页面 · 自动切片分页</span></footer>
+</body></html>`;
+
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $('status');
+  const input = $('html-input');
+  const iframe = $('preview');
+  const proxyInput = $('proxy-input');
+  let renderToken = 0;
+
+  const STORAGE_KEY = 'html-to-image-pdf-params-v2';
+  const PARAM_IDS = ['opt-format', 'opt-page-size', 'opt-quality', 'opt-scale',
+    'opt-width', 'opt-width-range', 'opt-margin', 'opt-padding', 'opt-bg',
+    'opt-debug', 'opt-png-compress', 'opt-selector', 'proxy-input'];
+  const DEFAULTS = {
+    'opt-format': 'jpeg', 'opt-page-size': 'a4', 'opt-quality': '0.92', 'opt-scale': '2',
+    'opt-width': '900', 'opt-width-range': '900', 'opt-margin': '12', 'opt-padding': '20',
+    'opt-bg': '#ffffff', 'opt-debug': true, 'opt-png-compress': true,
+    'opt-selector': '', 'proxy-input': 'https://x.199311.xyz/'
+  };
+
+  function setParam(id, value) {
+    const el = $(id);
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!value; else el.value = value;
+  }
+  function readParams() {
+    const out = {};
+    PARAM_IDS.forEach((id) => {
+      const el = $(id);
+      out[id] = el && el.type === 'checkbox' ? el.checked : el && el.value;
+    });
+    return out;
+  }
+  function saveParams() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(readParams())); } catch (e) { /* 存储不可用时忽略 */ }
+  }
+  function restoreParams() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      PARAM_IDS.forEach((id) => { if (saved[id] !== undefined) setParam(id, saved[id]); });
+    } catch (e) { /* 数据损坏时忽略 */ }
+  }
+  function resetParams() {
+    PARAM_IDS.forEach((id) => setParam(id, DEFAULTS[id]));
+    saveParams();
+    syncParamLabels();
+    applyPreviewLayout();
+    updateCodePreview();
+    setStatus('参数已重置为默认值。', 'ok');
+  }
+  function syncWidth(source) {
+    const number = $('opt-width'), range = $('opt-width-range');
+    let value = source === 'range' ? range.value : number.value;
+    value = Math.max(300, Math.min(3000, Number(value) || 900));
+    number.value = value; range.value = value;
+    $('width-value').textContent = value;
+    saveParams();
+    applyPreviewLayout();
+    updateCodePreview();
+  }
+  function syncParamLabels() {
+    $('width-value').textContent = $('opt-width').value;
+    $('quality-value').textContent = Number($('opt-quality').value).toFixed(2);
+    $('scale-value').textContent = Number($('opt-scale').value) + '×';
+    $('margin-value').textContent = $('opt-margin').value;
+    $('padding-value').textContent = $('opt-padding').value;
+  }
+
+  function setStatus(message, kind) {
+    statusEl.textContent = message;
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  function updateCounts() {
+    $('line-count').textContent = input.value.split('\n').length + ' 行';
+  }
+  function proxyUrl(original) {
+    return window.htmlToPdf.proxyUrl(original, proxyInput.value.trim());
+  }
+  window.getProxyUrl = proxyUrl;
+
+  function rewriteResourceUrls(html, base) {
+    return window.htmlToPdf.rewriteResourceUrls(html, base, proxyInput.value.trim(), {
+      debug: $('opt-debug').checked
+    });
+  }
+
+  function exportOptions(extra) {
+    return Object.assign({
+      root: iframe.contentDocument,
+      proxy: proxyInput.value.trim(),
+      paintCanvas: paintSampleCanvas,
+      onStatus: setStatus,
+      contentWidth: Number($('opt-width').value) || 900,
+      pageSize: $('opt-page-size').value,
+      selector: $('opt-selector').value.trim(),
+      margin: Number($('opt-margin').value) || 0,
+      padding: Number($('opt-padding').value) || 0,
+      quality: Number($('opt-quality').value),
+      pixelRatio: Number($('opt-scale').value),
+      backgroundColor: $('opt-bg').value.trim() || '#ffffff',
+      format: $('opt-format').value,
+      debug: $('opt-debug').checked,
+      pngCompress: $('opt-png-compress').checked
+    }, extra || {});
+  }
+
+  // 示例页的 Canvas 由外层页面绘制：iframe 仍禁用脚本，导出时也会重绘克隆节点。
+  function paintSampleCanvas(frameDoc, scope) {
+    if (!frameDoc) return false;
+    const root = scope || frameDoc;
+    const canvas = root.querySelector && root.querySelector('#sample-canvas');
+    if (!canvas) return false;
+    const cssW = canvas.clientWidth || 804;
+    const cssH = canvas.clientHeight || 160;
+    const ratio = 2;
+    canvas.width = Math.round(cssW * ratio);
+    canvas.height = Math.round(cssH * ratio);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    try {
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+      const bg = ctx.createLinearGradient(0, 0, cssW, cssH);
+      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(1, '#312e81');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      ctx.strokeStyle = 'rgba(148,163,184,.18)';
+      ctx.lineWidth = 1;
+      for (let y = 20; y < cssH; y += 28) {
+        ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(cssW, y + .5); ctx.stroke();
+      }
+
+      const values = [0.38, 0.55, 0.44, 0.72, 0.61, 0.86, 0.7];
+      const colors = ['#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#fbbf24', '#22d3ee', '#f472b6'];
+      const labels = ['一', '二', '三', '四', '五', '六', '日'];
+      const padX = 22;
+      const gap = 12;
+      const barW = Math.max(8, (cssW - padX * 2 - gap * (values.length - 1)) / values.length);
+      const baseY = cssH - 24;
+      values.forEach((v, i) => {
+        const h = (cssH - 56) * v;
+        const x = padX + i * (barW + gap);
+        const y = baseY - h;
+        const grad = ctx.createLinearGradient(0, y, 0, baseY);
+        grad.addColorStop(0, colors[i]);
+        grad.addColorStop(1, 'rgba(15,23,42,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, barW, h);
+        ctx.fillStyle = colors[i];
+        ctx.fillRect(x, y, barW, 3);
+        ctx.fillStyle = 'rgba(226,232,240,.72)';
+        ctx.font = '11px -apple-system, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(labels[i], x + barW / 2, cssH - 8);
+      });
+
+      ctx.beginPath();
+      values.forEach((v, i) => {
+        const x = padX + i * (barW + gap) + barW / 2;
+        const y = baseY - (cssH - 56) * v - 8;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(248,250,252,.92)';
+      ctx.font = '600 12px -apple-system, "PingFang SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Canvas 绘制 · 7 日活跃趋势', 22, 22);
+      // 同步写进 CSS 背景，DOM 被 outerHTML 重建后也不会变空白。
+      try {
+        canvas.style.backgroundImage = 'url(' + canvas.toDataURL('image/png') + ')';
+        canvas.style.backgroundSize = '100% 100%';
+      } catch (e) { /* 忽略背景写入失败，位图仍可见 */ }
+      return true;
+    } catch (error) {
+      console.warn('Canvas 绘制失败：', error);
+      return false;
+    }
+  }
+
+  function applyPreviewWidth(frameDoc) {
+    if (!frameDoc || !frameDoc.body) return;
+    const width = Number($('opt-width').value) || 900;
+    frameDoc.body.style.setProperty('width', width + 'px', 'important');
+    frameDoc.body.style.setProperty('max-width', '100%', 'important');
+    frameDoc.body.style.setProperty('margin', '0 auto', 'important');
+    const padding = Number($('opt-padding').value) || 0;
+    const selector = $('opt-selector').value.trim() || 'body';
+    try {
+      frameDoc.querySelectorAll(selector).forEach((n) => {
+        n.style.setProperty('padding', padding + 'px', 'important');
+      });
+    } catch (e) { /* 选择器无效时忽略 */ }
+  }
+
+  function applyPreviewLayout() {
+    const margin = Number($('opt-margin').value) || 0;
+    const padding = Number($('opt-padding').value) || 0;
+    iframe.style.setProperty('--preview-margin', margin + 'px');
+    const marginGuide = $('margin-guide');
+    marginGuide.style.display = margin > 0 ? 'block' : 'none';
+    marginGuide.style.inset = margin + 'px';
+    marginGuide.firstElementChild.textContent = '边距 ' + margin + 'px';
+    const paddingGuide = $('padding-guide');
+    paddingGuide.style.display = padding > 0 ? 'block' : 'none';
+    paddingGuide.style.inset = (margin + padding) + 'px';
+    paddingGuide.firstElementChild.textContent = '内边距 ' + padding + 'px';
+    applyPreviewWidth(iframe.contentDocument);
+  }
+
+  function withPreviewWidth(html) {
+    const width = Number($('opt-width').value) || 900;
+    const padding = Number($('opt-padding').value) || 0;
+    const selector = $('opt-selector').value.trim() || 'body';
+    const css = '<style data-html-to-pdf-preview>body{width:' + width +
+      'px !important;max-width:100% !important;margin:0 auto !important}' +
+      selector + '{padding:' + padding + 'px !important}</style>';
+    return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, css + '</head>') : css + html;
+  }
+
+  // 不等 iframe 的 load 事件（图片慢时会一直不触发），DOM 一就绪就尝试绘制。
+  function scheduleCanvasPaint(token, tries) {
+    if (token !== renderToken || tries <= 0) return;
+    applyPreviewLayout();
+    if (paintSampleCanvas(iframe.contentDocument)) {
+      const frameDoc = iframe.contentDocument;
+      if (frameDoc && frameDoc.body) {
+        $('preview-info').textContent = frameDoc.body.innerHTML.length.toLocaleString() + ' 字符 DOM';
+      }
+      if (statusEl.textContent === '正在渲染…') setStatus('渲染完成。', 'ok');
+      return;
+    }
+    setTimeout(() => scheduleCanvasPaint(token, tries - 1), 50);
+  }
+
+  function render() {
+    const token = ++renderToken;
+    const html = input.value;
+    updateCounts();
+    if (!html.trim()) { setStatus('HTML 为空，已显示空白预览。'); }
+    else setStatus('正在渲染…');
+    iframe.onload = () => {
+      if (token !== renderToken) return;
+      applyPreviewLayout();
+      paintSampleCanvas(iframe.contentDocument);
+      requestAnimationFrame(() => paintSampleCanvas(iframe.contentDocument));
+      const bodyHtml = iframe.contentDocument.body.innerHTML;
+      window.htmlToPdf.snapshot(iframe.contentDocument);
+      $('preview-info').textContent = bodyHtml.length.toLocaleString() + ' 字符 DOM';
+      if (statusEl.classList.contains('error')) return;
+      setStatus('渲染完成。', 'ok');
+    };
+    iframe.srcdoc = withPreviewWidth(html);
+    scheduleCanvasPaint(token, 100);
+  }
+
+  function loadSample() {
+    input.value = SAMPLE_HTML;
+    render();
+    updateCodePreview();
+  }
+
+  async function fetchUrl() {
+    const url = $('url-input').value.trim();
+    if (!url) { setStatus('请先填写 URL。', 'error'); return; }
+    setStatus('正在拉取 HTML…');
+    try {
+      const finalUrl = proxyUrl(url);
+      const resp = await fetch(finalUrl, { mode: 'cors', credentials: 'omit' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status + ' ' + resp.statusText);
+      let html = await resp.text();
+      // 相对路径改写为绝对地址，保证 iframe 内图片/CSS 可用（无论是否走代理）。
+      html = html.replace(/<base\b[^>]*>/i, '');
+      const baseTag = '<base href="' + url.replace(/"/g, '&quot;') + '">';
+      if (proxyInput.value.trim()) html = rewriteResourceUrls(html, url);
+      if (/<head([^>]*)>/i.test(html)) {
+        html = html.replace(/<head([^>]*)>/i, (m, attrs) => '<head' + attrs + '>' + baseTag);
+      } else if (/<html([^>]*)>/i.test(html)) {
+        html = html.replace(/<html([^>]*)>/i, (m, attrs) => '<html' + attrs + '><head>' + baseTag + '</head>');
+      } else {
+        html = baseTag + html;
+      }
+      input.value = html;
+      setStatus('拉取成功（' + html.length + ' 字符），正在渲染…');
+      render();
+    } catch (error) {
+      console.error(error);
+      setStatus('拉取失败：' + (error && error.message ? error.message : String(error)) + '。可检查代理设置。', 'error');
+    }
+  }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function stamp() { return Date.now(); }
+
+  function setSelectorFromEstimate() {
+    $('opt-selector').value = '';
+    updateCodePreview();
+    try {
+      const count = window.htmlToPdf.estimatePages(exportOptions({ selector: '' }));
+      setStatus('已按高度估算为 ' + count + ' 页；导出时将按此分页。需要按固定节点分页时可填对应选择器。');
+    } catch (e) { setStatus(e.message, 'error'); }
+  }
+  function downloadHtml() {
+    const blob = new Blob([input.value], { type: 'text/html;charset=utf-8' });
+    download(blob, 'source-' + stamp() + '.html');
+  }
+
+  function buildCodeSnippet() {
+    const q = (v) => JSON.stringify(v);
+    return [
+      '// 一行调用；分页、捕获、PDF 组页都内置在 html-to-pdf.js',
+      '// 导出 PNG / JPG 时把 exportPdf 换成 exportPng / exportJpg 即可',
+      'htmlToPdf.exportPdf({',
+      `  format: ${q($('opt-format').value)},`,
+      `  pageSize: ${q($('opt-page-size').value)},`,
+      `  contentWidth: ${Number($('opt-width').value) || 900},`,
+      `  selector: ${q($('opt-selector').value.trim())}, // 留空则按高度自动分页`,
+      '  // 也可传元素：nodes: [element1, element2]（须属于 root 文档，优先于 selector）',
+      `  margin: ${Number($('opt-margin').value) || 0},`,
+      `  padding: ${Number($('opt-padding').value) || 0},`,
+      `  quality: ${Number($('opt-quality').value)},`,
+      `  pixelRatio: ${Number($('opt-scale').value)},`,
+      `  backgroundColor: ${q($('opt-bg').value.trim() || '#ffffff')},`,
+      `  proxy: ${q(proxyInput.value.trim())},`,
+      `  debug: ${$('opt-debug').checked ? 'true' : 'false'},`,
+      `  pngCompress: ${$('opt-png-compress').checked ? 'true' : 'false'},`,
+      '  filename: "export.pdf"',
+      '});'
+    ].join('\n');
+  }
+
+  function updateCodePreview() {
+    $('code-preview').textContent = buildCodeSnippet();
+  }
+
+  async function copyCode() {
+    const text = $('code-preview').textContent;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;top:-9999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      setStatus('导出代码已复制。', 'ok');
+    } catch (error) {
+      setStatus('复制失败：' + (error && error.message ? error.message : String(error)), 'error');
+    }
+  }
+
+  function runExport(kind) {
+    const btnId = kind === 'pdf' ? 'btn-export-pdf' : kind === 'jpg' ? 'btn-export-jpg' : 'btn-export-png';
+    const btn = $(btnId);
+    btn.disabled = true;
+    const extra = kind === 'pdf'
+      ? { format: $('opt-format').value, filename: 'html-to-pdf-' + stamp() + '.pdf' }
+      : { format: kind === 'jpg' ? 'jpeg' : 'png', filename: 'html-' + stamp() + '.' + kind };
+    const task = kind === 'pdf'
+      ? window.htmlToPdf.exportPdf(exportOptions(extra))
+      : kind === 'jpg'
+        ? window.htmlToPdf.exportJpg(exportOptions(extra))
+        : window.htmlToPdf.exportPng(exportOptions(extra));
+    task.then((result) => {
+      const resources = result.resources || [];
+      const failed = resources.filter((r) => r.type === 'failed');
+      const proxied = resources.filter((r) => r.type === 'proxy');
+      if (result.debug && resources.length) console.table(resources);
+      setStatus('完成：' + result.pages + ' 页已下载；代理 ' + proxied.length + ' 项，失败 ' + failed.length + ' 项' + (result.debug ? '（详见控制台）' : '') + '。', failed.length ? '' : 'ok');
+    })
+      .catch((error) => {
+        if ($('opt-debug').checked) console.error(error);
+        setStatus('导出失败：' + (error && error.message ? error.message : String(error)), 'error');
+      })
+      .finally(() => { btn.disabled = false; });
+  }
+
+  restoreParams();
+  syncParamLabels();
+  applyPreviewLayout();
+
+  PARAM_IDS.forEach((id) => {
+    const el = $(id);
+    ['input', 'change'].forEach((evt) => el.addEventListener(evt, () => {
+      syncParamLabels();
+      saveParams();
+      updateCodePreview();
+    }));
+  });
+  ['opt-width', 'opt-width-range'].forEach((id) => {
+    $(id).addEventListener('input', () => syncWidth(id === 'opt-width-range' ? 'range' : 'number'));
+    $(id).addEventListener('change', () => syncWidth(id === 'opt-width-range' ? 'range' : 'number'));
+  });
+  $('btn-reset').addEventListener('click', resetParams);
+
+  input.addEventListener('input', updateCounts);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const s = input.selectionStart, en = input.selectionEnd;
+      input.value = input.value.slice(0, s) + '  ' + input.value.slice(en);
+      input.selectionStart = input.selectionEnd = s + 2;
+      updateCounts();
+    }
+  });
+
+  $('btn-render').addEventListener('click', render);
+  $('btn-sample').addEventListener('click', loadSample);
+  $('btn-clear').addEventListener('click', () => { input.value = ''; render(); });
+  $('btn-fetch').addEventListener('click', fetchUrl);
+  $('url-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') fetchUrl(); });
+  $('btn-export-pdf').addEventListener('click', () => runExport('pdf'));
+  $('btn-export-png').addEventListener('click', () => runExport('png'));
+  $('btn-export-jpg').addEventListener('click', () => runExport('jpg'));
+  $('btn-auto-split').addEventListener('click', setSelectorFromEstimate);
+  $('btn-download-html').addEventListener('click', downloadHtml);
+  $('btn-copy-code').addEventListener('click', copyCode);
+  $('btn-code').addEventListener('click', () => { updateCodePreview(); $('code-dialog').showModal(); });
+  $('btn-code-close').addEventListener('click', () => $('code-dialog').close());
+  $('code-dialog').addEventListener('click', (e) => { if (e.target === $('code-dialog')) $('code-dialog').close(); });
+  ['opt-margin', 'opt-padding', 'opt-selector'].forEach((id) => {
+    $(id).addEventListener('input', applyPreviewLayout);
+    $(id).addEventListener('change', applyPreviewLayout);
+  });
+  window.addEventListener('resize', applyPreviewLayout);
+  $('btn-help').addEventListener('click', () => $('help').showModal());
+  $('btn-help-close').addEventListener('click', () => $('help').close());
+  $('help').addEventListener('click', (e) => { if (e.target === $('help')) $('help').close(); });
+
+  updateCounts();
+  loadSample();
+})();
+</script>
+</body>
+</html>
