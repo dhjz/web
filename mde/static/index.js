@@ -390,6 +390,25 @@ const app = Vue.createApp({
         ElementPlus.ElMessage.success('HTML 文件已下载');
       }
     },
+    async handleExportImage(format) {
+      const previewEl = document.querySelector('.preview-content');
+      if (!previewEl || !this.markdownText.trim()) return;
+      const isJpeg = format === 'jpeg';
+      const filename = extractFilename(this.markdownText) + (isJpeg ? '.jpg' : '.png');
+      const loading = ElementPlus.ElMessage.info('正在生成图片...');
+      try {
+        const result = await exportAsImage(previewEl, filename, isJpeg, extractPreviewBackground(this.templateCSS));
+        if (result) {
+          this.saveToHistory();
+          ElementPlus.ElMessage.success((isJpeg ? 'JPG' : 'PNG') + ' 已下载（宽 ' + result.width + 'px，2x 超采样）');
+        }
+      } catch (e) {
+        console.error(e);
+        ElementPlus.ElMessage.error('图片生成失败：' + ((e && e.message) || e));
+      } finally {
+        if (loading && loading.close) loading.close();
+      }
+    },
     async handleExportPDF() {
       const previewEl = document.querySelector('.preview-content');
       if (!previewEl) return;

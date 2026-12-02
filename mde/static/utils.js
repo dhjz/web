@@ -890,3 +890,72 @@ async function copyRichText(element) {
 function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
+
+async function exportAsImage(element, filename, isJpeg, backgroundColor) {
+  if (!element) return false;
+  const lib = window.htmlToImage;
+  if (!lib || typeof lib.toPng !== 'function') throw new Error('html-to-image 未加载');
+  const input = window.prompt('请输入导出宽度（像素）', '1000');
+  if (input === null) return false;
+  const width = Math.min(8000, Math.max(300, parseInt(input, 10) || 1000));
+
+  const restore = [];
+  const saveStyle = (el, props) => {
+    const old = {};
+    props.forEach(p => { old[p] = el.style[p]; });
+    restore.push(() => props.forEach(p => { el.style[p] = old[p]; }));
+  };
+  saveStyle(element, ['display', 'width', 'maxWidth', 'height', 'maxHeight', 'overflow']);
+  element.style.display = 'block';
+  element.style.width = width + 'px';
+  element.style.maxWidth = 'none';
+  element.style.height = 'auto';
+  element.style.maxHeight = 'none';
+  element.style.overflow = 'visible';
+
+  try {
+    const height = element.scrollHeight || element.offsetHeight;
+    const bg = String(backgroundColor || '');
+    const dataUrl = await lib.toPng(element, {
+      width,
+      height,
+      pixelRatio: 2,
+      cacheBust: true,
+      skipFonts: true,
+      backgroundColor: bg && !/gradient|url\(/i.test(bg) ? bg : '#ffffff'
+    });
+    const finalUrl = await downscaleImageDataUrl(dataUrl, width, isJpeg);
+    const a = document.createElement('a');
+    a.href = finalUrl;
+    a.download = filename;
+    document.body.appendChild(a).click();
+    document.body.removeChild(a);
+    return { width, height };
+  } finally {
+    restore.reverse().forEach(fn => fn());
+  }
+}
+
+function downscaleImageDataUrl(dataUrl, targetWidth, isJpeg) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const w = Math.max(1, Math.round(targetWidth));
+      const h = Math.max(1, Math.round(img.naturalHeight * w / (img.naturalWidth || 1)));
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+      try {
+        resolve(canvas.toDataURL(isJpeg ? 'image/jpeg' : 'image/png', isJpeg ? 0.9 : undefined));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    img.onerror = () => reject(new Error('图片重采样失败'));
+    img.src = dataUrl;
+  });
+}

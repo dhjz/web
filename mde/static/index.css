@@ -62,6 +62,7 @@ body { background: #f5f7fa; overflow: hidden; }
 .form-row .label { width: 100px; font-size: 13px; color: #606266; }
 .dialog-footer { text-align: right; padding-top: 20px; border-top: 1px solid #ebeef5; }
 .el-dialog { --el-dialog-margin-top: 7vh }
+.el-button--small { padding: 5px; }
 @media (max-width: 768px) {
   .main-container { flex-direction: column; padding: 10px; gap: 10px; }
   .panel { width: 100% !important; }

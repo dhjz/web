@@ -68,10 +68,12 @@
                             <el-button size="small" @click="openSelectDialog">选择模板</el-button>
                             <el-button size="small" @click="openEditDialog">编辑模板</el-button>
                             <el-button size="small" type="success" @click="handleCopyRichText">复制富文本</el-button>
-                            <el-button size="small" type="primary" @click="handleExportWord">导出 Word</el-button>
-                            <el-button size="small" type="danger" @click="handleExportPDF">导出 PDF</el-button>
+                            <el-button size="small" type="primary" @click="handleExportWord">Word</el-button>
+                            <el-button size="small" type="danger" @click="handleExportPDF">PDF</el-button>
                             <el-button size="small" type="danger" plain @click="handleExportVectorPDF">矢量 PDF</el-button>
-                            <el-button size="small" type="warning" @click="handleExportHTML">导出 HTML</el-button>
+                            <el-button size="small" type="warning" @click="handleExportHTML">HTML</el-button>
+                            <el-button size="small" type="warning" plain @click="handleExportImage('jpeg')">JPG</el-button>
+                            <el-button size="small" type="warning" plain @click="handleExportImage('png')">PNG</el-button>
                             <el-button size="small" type="danger" plain @click="handlePrintPDF">打印</el-button>
                         </div>
                     </div>
@@ -270,6 +272,7 @@
     <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
     <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/KaTeX/0.16.8/katex.min.js"></script>
     <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/html-to-image/1.11.13/html-to-image.min.js"></script>
     <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompdf.js@latest/dist/dompdf.min.js"></script>
     <script src="static/lib/html-docx.min.js?v=20261124h"></script>
