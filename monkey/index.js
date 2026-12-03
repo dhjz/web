@@ -24,7 +24,7 @@ window.clearStore = function (andLocalStorage) {
 
 if (location.href.includes('debug')) {
   console.log('准备刷新..............', new Date())
-  document.body.append(Object.assign(document.createElement('b'), { innerHTML: `刷新：${new Date().toLocaleString()}`, style: 'position: absolute;z-index:9999;right:10px;bottom:10px;color:red;' }))
+  document.body.append(Object.assign(document.createElement('b'), { innerHTML: h`刷新：${new Date().toLocaleString()}`, style: 'position: absolute;z-index:9999;right:10px;bottom:10px;color:red;' }))
   setTimeout(() => location.reload(), 10 * 60 * 1000)
 }
 
@@ -39,9 +39,22 @@ const hrefin = val => location.href.includes(val) && notJsCss()
 window.$q = val => document.querySelector(val)
 window.$qa = val => Array.from(document.querySelectorAll(val))
 
+/******** Trusted Types 兼容：部分站点(飞书等)强制要求 innerHTML 传 TrustedHTML ******/
+const ttPolicy = (() => {
+  try {
+    return window.trustedTypes
+      ? window.trustedTypes.createPolicy('monkey', { createHTML: s => s, createScriptURL: s => s })
+      : null
+  } catch { return null }
+})()
+const html = s => (ttPolicy ? ttPolicy.createHTML(String(s)) : String(s))
+const ttUrl = s => (ttPolicy ? ttPolicy.createScriptURL(String(s)) : String(s))
+const h = (strs, ...vals) => html(String.raw({ raw: strs }, ...vals)) // 标签模板：h`<b>${x}</b>`
+const setHtml = (el, s) => { el.innerHTML = html(s); return el }
+
 /******** 站点定制：wenshushu / muji / goofish / xiubo / npmmirror / music ******/
 if (hrefin('wenshushu')) {
-  document.body.append(Object.assign(document.createElement('style'), { innerHTML: `.bg-main{width: 96% !important; left: 2% !important;}` }))
+  document.body.append(Object.assign(document.createElement('style'), { textContent: `.bg-main{width: 96% !important; left: 2% !important;}` }))
 }
 
 if (hrefin('muji')) {
@@ -77,7 +90,7 @@ if (hrefin('npmmirror.com')) {
     const base = 'https://registry.npmmirror.com/' + arr[0] + '/'
     const link = base + (arr[1] || 'latest') + '/files'
     const link1 = base + 'latest/files'
-    out.append(Object.assign(document.createElement('span'), { innerHTML: `<a href="${link}" target="_blank" style="margin-left: 20px;">${link}</a><a href="${link1}" target="_blank" style="margin-left: 20px;">${link1}</a>` }))
+    out.append(Object.assign(document.createElement('span'), { innerHTML: h`<a href="${link}" target="_blank" style="margin-left: 20px;">${link}</a><a href="${link1}" target="_blank" style="margin-left: 20px;">${link1}</a>` }))
   }, 1500)
 }
 
@@ -108,7 +121,7 @@ function initMiniApp() {
   if (window.miniAppInited) return dnotify('mini-app已经加载过了')
   window.miniAppInited = true
   const appDom = Object.assign(document.createElement('div'), { className: 'mini-app' }) // https://www.goofish.com/im
-  appDom.innerHTML = `
+  appDom.innerHTML = h`
     <div class="mini-app-control"><span class="mini-app-close" title="最小化">〓</span><span class="mini-app-opacity" title="透明">※</span></div>
     <div class="mini-app-contain">
       <div class="mini-app-top">
@@ -271,7 +284,7 @@ function getCodeExt(ele) {
 
 const rightBottomDom = Object.assign(document.createElement('div'), { className: 'dhjz_r_b' })
 
-const dhjStyle = Object.assign(document.createElement('style'), { innerHTML: `.dhjz_r_b {position: fixed;bottom: 90px;left: 0;white-space:no-wrap; font-size: 17px;line-height: 20px;text-align: center;opacity: 0.3;cursor: pointer;z-index: 9999999999; color: #333;}
+const dhjStyle = Object.assign(document.createElement('style'), { textContent: `.dhjz_r_b {position: fixed;bottom: 90px;left: 0;white-space:no-wrap; font-size: 17px;line-height: 20px;text-align: center;opacity: 0.3;cursor: pointer;z-index: 9999999999; color: #333;}
 .dhjz_r_b div {background: #fff;width:26px; margin-left: 6px;box-shadow: 3px 3px 9px #ccc; display:none;} .dhjz_r_b div:first-of-type{display:inline-block;} .dhjz_r_b:hover div {display: inline-block;}.dhjz_r_b:hover {opacity: 0.8; padding: 10px 0;}
 ` })
 
@@ -333,7 +346,7 @@ const rightBottomActions = [
     const container = $q('.react-monaco-editor-container')
     if (!container) return
     if (!document.getElementById('pp-sty')) {
-      document.body.append(Object.assign(document.createElement('style'), { id: 'pp-sty', innerHTML: `.fixedtop {position: fixed;top: 0;left: 0; z-index:999;}` }))
+      document.body.append(Object.assign(document.createElement('style'), { id: 'pp-sty', textContent: `.fixedtop {position: fixed;top: 0;left: 0; z-index:999;}` }))
     }
     container.parentNode.classList.toggle('fixedtop')
   }, '固定代码编辑器到顶部'],
@@ -399,8 +412,8 @@ async function ensureHtml2canvas() {
   if (typeof window.html2canvas === 'function') return true
   dnotify('正在安装 html2canvas...');
   const urls = [
-    'https://cdn.jsdelivr.net/npm/html2canvas-pro@2.6.6/dist/html2canvas-pro.min.js',
     'https://registry.npmmirror.com/html2canvas-pro/2.6.6/files/dist/html2canvas-pro.min.js',
+    'https://cdn.jsdelivr.net/npm/html2canvas-pro@2.6.6/dist/html2canvas-pro.min.js',
     'https://unpkg.com/html2canvas-pro@2.6.6/dist/html2canvas-pro.min.js',
   ];
   for (const url of urls) {
@@ -581,11 +594,11 @@ function pickElement() {
     id: 'pick-element-bar',
     style: 'position:fixed;z-index:2147483647;display:none;gap:4px;padding:4px;border-radius:6px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.2);',
   })
-  bar.innerHTML = `<span data-label style="max-width:50vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;font-size:12px;"></span>` +
+  bar.innerHTML = html(`<span data-label style="max-width:50vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;font-size:12px;"></span>` +
     `<span data-size style="flex:none;color:#888;font-size:12px;white-space:nowrap;"></span>` +
     `<span data-scroll style="display:none;flex:none;padding:0 4px;border-radius:3px;background:#ff4d4f;color:#fff;font-size:11px;line-height:16px;"></span>` +
     [['up', '↑ 父级'], ['down', '↓ 子级'], ['copy', '复制'], ['close', '✕']]
-      .map(([act, text]) => `<button data-act="${act}" style="${btnStyle}">${text}</button>`).join('')
+      .map(([act, text]) => `<button data-act="${act}" style="${btnStyle}">${text}</button>`).join(''))
   bar.onmousedown = e => e.preventDefault()
   bar.onclick = e => {
     const act = e.target.dataset.act
@@ -883,7 +896,7 @@ function dnotify(txt, time) {
     })
     document.body.append(dnotifyEl)
   }
-  dnotifyEl.innerHTML = txt
+  dnotifyEl.innerHTML = html(txt)
   dnotifyEl.style.display = 'block'
   dnotifyTimer = setTimeout(() => { dnotifyEl.style.display = 'none' }, time || 1500)
 }
@@ -905,7 +918,7 @@ function loadScript(url, globalName) {
       type: 'text/javascript',
       onload: () => resolve(globalName && window[globalName]),
       onerror: reject,
-      src: url,
+      src: ttUrl(url),
     }))
   })
 }
@@ -946,7 +959,7 @@ function loadScript(url, globalName) {
         if (url.includes('jsdelivr.net')) injectScript(url.replace('https://cdn.jsdelivr.net/npm', 'https://unpkg.com')) && console.log('unpkg.com to loading...');
         resolve(console.log(' 安装失败。', url))
       },
-      src: url,
+      src: ttUrl(url),
     })
     document.body.appendChild(script)
   })
@@ -971,7 +984,7 @@ function loadScript(url, globalName) {
 /******** 把 SVG（选择器或字符串）转成图片并下载 ******/
 window.svgToImg = function(selector, w, h, x, y) {
   const svgDom = (selector.includes('xmlns=') || selector.includes('version=') || selector.includes('</svg'))
-    ? Object.assign(document.createElement('div'), { innerHTML: selector }).firstChild
+    ? Object.assign(document.createElement('div'), { innerHTML: html(selector) }).firstChild
     : $q(selector)
   var svgXml = svgDom.innerHTML;
   svgXml = svgXml.replace(/[ ]cx=".*?"/ig, ` cx="${x}"`).replace(/[ ]x=".*?"/ig, ` x="${x}"`).replace(/[ ]cy=".*?"/ig, ` cy="${y}"`).replace(/[ ]y=".*?"/ig, ` y="${y}"`)
@@ -1040,12 +1053,12 @@ setTimeout(() => window.axios || npmi('axios'), 1500)
 })();
 
 /***************** 极简弹框  ******************/
-const pmcss = `.pm{border:0;border-radius:10px;padding:16px 20px;width:min(400px,90vw);font:13px/1.4 system-ui;color:#333;background:#fff}.pm::backdrop{background:#0006}.pm form,.pm label{display:grid;gap:12px}.pm label{gap:4px}.pm .d{color:#888;font-size:12px;margin-left:4px}.pm input,.pm button{height:28px;border:1px solid #ddd;border-radius:6px;font:inherit}.pm input{padding:0 8px;outline: none;}.pm .b{display:flex;justify-content:end;gap:8px;margin-top:4px}.pm button{padding:0 12px;background:#fff;cursor:pointer}.pm [value=ok]{border:0;background:#38f;color:#fff}`;
+const pmcss = `.pm{border:0;border-radius:10px;padding:16px 20px;margin: auto;width:min(400px,90vw);font:13px/1.4 system-ui;color:#333;background:#fff}.pm::backdrop{background:#0006}.pm form,.pm label{display:grid;gap:12px}.pm label{gap:4px}.pm .d{color:#888;font-size:12px;margin-left:4px}.pm input,.pm button{height:28px;border:1px solid #ddd;border-radius:6px;font:inherit}.pm input{padding:0 8px;outline: none;}.pm .b{display:flex;justify-content:end;gap:8px;margin-top:4px}.pm button{padding:0 12px;background:#fff;cursor:pointer}.pm [value=ok]{border:0;background:#38f;color:#fff}`;
 function promptMulti(fields, opt = {}) {
-  if (!document.getElementById('pms')) document.head.insertAdjacentHTML('beforeend', `<style id="pms">${pmcss}</style>`);
+  if (!document.getElementById('pms')) document.head.append(Object.assign(document.createElement('style'), { id: 'pms', textContent: pmcss }))
   promptMulti.d?.close();
   const d = promptMulti.d = Object.assign(document.createElement('dialog'), { className: 'pm' });
-  d.innerHTML = `<form method="dialog" novalidate>${fields.map(f => `
+  d.innerHTML = h`<form method="dialog" novalidate>${fields.map(f => `
     <label>
       <div>${f.label || f.key}<span class="d">${f.required ? '[必填] ' : ''}${f.desc || ''}</span></div>
       <input name="${f.key}" type="${f.type || 'text'}" value="${String(f.val ?? '').replace(/"/g, '&quot;')}" placeholder="${f.placeholder || ''}">
