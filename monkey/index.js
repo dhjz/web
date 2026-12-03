@@ -444,7 +444,6 @@ async function imgByHtmlToImage(el, ratio, isJpg, ext, bg, quality, pad) {
     await npmi('https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/html-to-image/1.11.13/html-to-image.min.js');
   }
   if (!window.htmlToImage) return dnotify('html-to-image 加载失败', 3000);
-  dnotify('正在生成图片...');
   const color = isJpg ? (bg || '#fff') : bg;
   const canvas = await window.htmlToImage.toCanvas(el, { pixelRatio: ratio, backgroundColor: color });
   const out = padCanvas(canvas, pad, ratio, color);
@@ -454,7 +453,6 @@ async function imgByHtmlToImage(el, ratio, isJpg, ext, bg, quality, pad) {
 /******** 用 html2canvas 截取元素并下载 ******/
 async function imgByHtml2canvas(el, scale, isJpg, ext, bg, quality, pad) {
   if (!(await ensureHtml2canvas())) return dnotify('html2canvas 加载失败，请稍后重试', 3000);
-  dnotify('正在生成图片...');
   const canvas = await window.html2canvas(el, { scale, useCORS: true, backgroundColor: bg });
   const out = padCanvas(canvas, pad, scale, isJpg ? (bg || '#fff') : bg);
   saveImage(out.toDataURL(isJpg ? 'image/jpeg' : 'image/png', quality), el === document.body ? 'page' : 'element', ext, scale);
@@ -510,8 +508,8 @@ async function imgByScrollStitch(el, scale, isJpg, ext, bg, quality, pad) {
   const total = Math.ceil(totalH / step)
   try {
     for (let drawn = 0, i = 0; drawn < totalH; drawn += step, i++) {
+      console.log('滚动拼接 ' + (i + 1) + '/' + total + ' (' + scale.toFixed(2) + 'x)')
       scrollEl.scrollTop = startOffset + drawn
-      dnotify('正在滚动拼接... ' + (i + 1) + '/' + total + ' (' + scale.toFixed(2) + 'x, ' + width + 'x' + totalH + ')', 600000)
       // 两帧 + 延时，给虚拟列表补渲染和图片懒加载留时间
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 250))))
       const top = scrollEl.scrollTop // 按实际滚动位置计算，避免吸底/惯性错位
