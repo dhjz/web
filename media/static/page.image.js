@@ -13,7 +13,7 @@
   const DEFAULTS = {
     mode: 'crop',          // crop | convert
     multiMode: 'collage',  // collage | anim | batch
-    batchConcurrency: 2,
+    batchConcurrency: 1,
     targetExt: 'png',
     quality: 85,
     lossless: false,
@@ -189,8 +189,8 @@
       };
 
       const buildSingleArgs = (item, outPath, ext, applyCrop) => {
-        const args = ['-hide_banner', '-y', '-i', '/input/input.bin'];
-        if (wmFile.value) args.push('-i', '/input/f2.bin');
+        const args = ['-hide_banner', '-y', '-threads', '1', '-i', '/input/input.bin'];
+        if (wmFile.value) args.push('-threads', '1', '-i', '/input/f2.bin');
 
         const vfs = [];
         if (applyCrop && crop.w > 0 && crop.h > 0) {
@@ -232,7 +232,7 @@
           args.push('-vf', vfs.join(','));
         }
 
-        args.push(...encodeParamsForExt(ext), outPath);
+        args.push('-threads', '1', '-filter_threads', '1', ...encodeParamsForExt(ext), outPath);
         return args;
       };
 
@@ -255,7 +255,7 @@
       const buildCollageArgs = (outPath) => {
         const args = ['-hide_banner', '-y'];
         const list = selectedFiles.value;
-        list.forEach((_, idx) => args.push('-i', idx === 0 ? '/input/input.bin' : `/input/f${idx + 1}.bin`));
+        list.forEach((_, idx) => args.push('-threads', '1', '-i', idx === 0 ? '/input/input.bin' : `/input/f${idx + 1}.bin`));
         const n = list.length;
         const gap = Math.max(0, Number(form.collageGap) || 0);
         const bgColor = form.collageBg === 'transparent' ? '0x00000000' : (form.collageBg === 'black' ? 'black' : 'white');
@@ -284,7 +284,7 @@
         } else {
           chains.push(`${labels.join('')}${stackOp}[out]`);
         }
-        args.push('-filter_complex', chains.join(';'), '-map', '[out]', ...encodeParamsForExt(extOf(outPath)), outPath);
+        args.push('-filter_complex', chains.join(';'), '-map', '[out]', '-threads', '1', '-filter_threads', '1', ...encodeParamsForExt(extOf(outPath)), outPath);
         return args;
       };
 

@@ -14,7 +14,7 @@
 
   const DEFAULTS = {
     multiMode: 'concat', // concat | mix | batch
-    batchConcurrency: 2,
+    batchConcurrency: 1,
     targetExt: 'mp3',
     copyStream: false,
     sampleRate: '0',
@@ -384,8 +384,8 @@
             fc.push(`${curLabel}${af.join(',')}[aout]`);
             curLabel = '[aout]';
           }
-          args.push('-i', '/input/input.bin', '-filter_complex', fc.join(';'), '-map', curLabel);
-          args.push('-vn', ...encodeArgsForExt(ext));
+          args.push('-threads', '1', '-i', '/input/input.bin', '-filter_complex', fc.join(';'), '-map', curLabel);
+          args.push('-threads', '1', '-filter_threads', '1', '-vn', ...encodeArgsForExt(ext));
           if (form.extraArgs.trim()) args.push(...form.extraArgs.trim().split(/\s+/));
           args.push(outPath);
           return args;
@@ -403,7 +403,7 @@
           : span;
 
         if (start > 0) args.push('-ss', String(start));
-        args.push('-i', '/input/input.bin');
+        args.push('-threads', '1', '-i', '/input/input.bin');
         if (outSpan > 0) args.push('-t', String(outSpan));
 
         if (isCopy) {
@@ -413,7 +413,7 @@
         const fadeDur = outSpan || (durLimit ? durLimit / (form.speed || 1) : 0);
         const af = buildAudioFilters(fadeDur);
         if (af.length) args.push('-af', af.join(','));
-        args.push('-vn', ...encodeArgsForExt(ext));
+        args.push('-threads', '1', '-filter_threads', '1', '-vn', ...encodeArgsForExt(ext));
         if (form.extraArgs.trim()) args.push(...form.extraArgs.trim().split(/\s+/));
         args.push(outPath);
         return args;
@@ -433,7 +433,7 @@
         }
         const args = ['-hide_banner', '-y'];
         const list = selectedFiles.value;
-        list.forEach((_, idx) => args.push('-i', idx === 0 ? '/input/input.bin' : `/input/f${idx + 1}.bin`));
+        list.forEach((_, idx) => args.push('-threads', '1', '-i', idx === 0 ? '/input/input.bin' : `/input/f${idx + 1}.bin`));
         const n = list.length;
         const ins = list.map((_, i) => `[${i}:a]`).join('');
         const op = form.multiMode === 'mix' ? `amix=inputs=${n}:duration=longest:normalize=0` : `concat=n=${n}:v=0:a=1`;
@@ -441,7 +441,7 @@
         if (af.length) args.push('-filter_complex', `${ins}${op}[cat];[cat]${af.join(',')}[out]`, '-map', '[out]');
         else args.push('-filter_complex', `${ins}${op}[out]`, '-map', '[out]');
         const outExt = form.targetExt === 'source' ? 'mp3' : form.targetExt;
-        args.push(...encodeArgsForExt(outExt), outPath);
+        args.push('-threads', '1', '-filter_threads', '1', ...encodeArgsForExt(outExt), outPath);
         return args;
       };
 

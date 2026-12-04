@@ -75,7 +75,7 @@
     supported: typeof window.showDirectoryPicker === 'function',
     dirName: '',
     permission: 'none', // none | prompt | granted
-    sidebarOpen: readStoredBool('mp:fs:open', true),
+    sidebarOpen: readStoredBool('mp:fs:open', false),
     autoSave: readStoredBool('mp:fs:autosave', false),
     filterKind: 'all', // all | video | audio | image
     search: '',
