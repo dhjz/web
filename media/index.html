@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#4f6ef7" />
+    <title>Media Studio · 本地音视频与图片工作台</title>
+    <meta name="description" content="基于 FFmpeg 6.1.2 WebAssembly 的纯本地音视频与图片处理工作台" />
+    <link rel="icon" type="image/svg+xml" href="logo.svg" />
+    <link rel="stylesheet" href="static/app.css" />
+    <script src="coi-serviceworker.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="app">
+        <header class="topbar">
+          <div class="topbar-in">
+            <button type="button" class="brand" @click="go('home')">
+              <img src="logo.svg" alt="Media Studio" class="brand-logo" />
+              <span>
+                <div class="brand-name">Media Studio</div>
+                <div class="brand-sub">FFmpeg wasm 工作台</div>
+              </span>
+            </button>
+
+            <nav class="nav" v-cloak>
+              <button v-for="r in routes" :key="r.name" type="button" class="nav-item"
+                :class="{ on: route === r.name }" @click="go(r.name)">{{ r.title }}</button>
+            </nav>
+
+            <div class="topbar-right" v-cloak>
+              <button type="button" class="icon-btn mp-hide-mobile" :class="{ on: fsState.sidebarOpen }" @click="setSidebarOpen(!fsState.sidebarOpen)" title="展开/收起本地目录工作区">
+                📁 目录
+              </button>
+              <div v-if="queueState.running" class="queue-pill">
+                <span>队列 {{ queueState.current }}/{{ queueState.total }} · {{ queueState.label }}</span>
+                <button type="button" class="btn-link warn" @click="abortCurrent">中止</button>
+              </div>
+              <span class="iso-pill" :class="engineBadge.cls" :title="engineBadge.title">
+                {{ engineBadge.label }}
+              </span>
+              <span class="iso-pill" :class="isoBadge.ok ? 'ok' : 'warn'" :title="isoBadge.title">
+                {{ isoBadge.label }}
+              </span>
+              <button type="button" class="icon-btn" @click="logOpen = true">
+                日志 ({{ logHistory.length }})
+              </button>
+              <button type="button" class="icon-btn" @click="toggleTheme" title="切换明暗主题">
+                {{ dark ? '☀️' : '🌙' }}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div v-if="!isoBadge.ok" v-cloak class="sab-banner">
+          <strong>当前页面未开启跨域隔离（SharedArrayBuffer 不可用）</strong>：
+          FFmpeg wasm 多线程需要 COOP/COEP 响应头。首次访问 <code>coi-serviceworker.js</code> 会尝试自动刷新一次；
+          若仍提示未隔离，请确认使用 <code>https://</code> 或 <code>http://localhost</code> / <code>http://127.0.0.1</code> 打开并手动刷新（F5）。
+        </div>
+
+        <div class="shell-layout" v-cloak>
+          <mp-explorer @load-files="onExplorerFiles"></mp-explorer>
+          <main class="wrap">
+            <keep-alive :include="keepAlive">
+              <component :is="route + '-page'" @go="go"></component>
+            </keep-alive>
+          </main>
+        </div>
+
+        <mp-logdrawer :open="logOpen" @close="logOpen = false"></mp-logdrawer>
+        <div v-if="globalDragging" v-cloak class="mp-global-drop">
+          <div class="mp-global-drop-box">
+            <div class="mp-global-drop-icon">📥</div>
+            <div class="mp-global-drop-title">松开鼠标导入媒体文件</div>
+            <div class="mp-global-drop-sub">支持视频 / 音频 / 图片，自动识别并路由到对应工作台</div>
+          </div>
+        </div>
+        <mp-toasts></mp-toasts>
+      </div>
+    </div>
+
+    <script src="static/vue3.prod.js"></script>
+    <script>
+      try {
+        var t = localStorage.getItem('mp:theme');
+        if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+      window.myComponents = {};
+    </script>
+
+    <script src="static/core.js"></script>
+    <script src="static/store.js"></script>
+    <script src="static/fs.js"></script>
+    <script src="static/ui.js"></script>
+    <script src="static/page.home.js"></script>
+    <script src="static/webcodecs.js"></script>
+    <script src="static/page.video.js"></script>
+    <script src="static/page.audio.js"></script>
+    <script src="static/page.image.js"></script>
+    <script src="static/page.console.js"></script>
+    <script src="static/index.js"></script>
+  </body>
+</html>

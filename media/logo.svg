@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f6ef7" />
+      <stop offset="55%" stop-color="#6d5dfc" />
+      <stop offset="100%" stop-color="#9333ea" />
+    </linearGradient>
+    <linearGradient id="shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" />
+  <rect x="2" y="2" width="60" height="30" rx="16" fill="url(#shine)" />
+  <!-- 左侧三段音频波形柱 -->
+  <rect x="14" y="25" width="4.5" height="14" rx="2.25" fill="#ffffff" fill-opacity="0.72" />
+  <rect x="21" y="18" width="4.5" height="28" rx="2.25" fill="#ffffff" fill-opacity="0.92" />
+  <!-- 右侧圆润播放三角（视频/媒体核心） -->
+  <path d="M31.5 19.6 C31.5 17.6 33.7 16.4 35.4 17.5 L50.6 29.9 C52.1 31.1 52.1 32.9 50.6 34.1 L35.4 46.5 C33.7 47.6 31.5 46.4 31.5 44.4 Z" fill="#ffffff" />
+</svg>
