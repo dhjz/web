@@ -14,7 +14,7 @@
   const isTextExt = ext => TEXT_EXTS.includes(String(ext || '').toUpperCase());
   function renameTaskOutput(o, f, tool, oi, total) {
     if (!f) return o;
-    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'text-to-pdf':'文本转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+    const titles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'long-image-to-pdf':'长图转PDF', 'text-to-pdf':'文本转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
     const ext = o.name.split('.').pop();
     const base = (f.name.replace(/\.[^.]+$/, '') || f.name) + '_' + (titles[tool]||tool);
     const seqPad = Math.max(2, String(total).length);
@@ -97,6 +97,19 @@
                           { key:'outputMode', label:'输出方式', type:'select', def:'separate', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
                           { ...PASSWORD, hint:'多个 PDF 使用同一密码；留空表示未加密' } ],
     'image-to-pdf': [],
+    'long-image-to-pdf': [
+      { key:'pageSize', label:'纸张尺寸', type:'select', def:'A4', options:[{value:'A4',label:'A4'},{value:'A3',label:'A3'},{value:'A5',label:'A5'},{value:'Letter',label:'Letter'}] },
+      { key:'orientation', label:'方向', type:'select', def:'portrait', options:[{value:'portrait',label:'纵向'},{value:'landscape',label:'横向'}] },
+      { key:'margin', label:'边距（pt）', type:'number', def:0, min:0, max:200, step:1 },
+      { key:'bgColor', label:'缺口填充色', type:'color', def:'#ffffff' },
+      { key:'searchRatio', label:'防切搜索区', type:'numberRange', def:0.15, min:0, max:0.5, step:0.05 },
+      { key:'sliceQuality', label:'默认切片 JPEG 质量（0=无损）', type:'numberRange', def:0.92, min:0, max:1, step:0.02 },
+      { key:'smartCut', label:'智能避开插图（smartCut）', type:'check', def:false },
+      { key:'useCompress', label:'启用第三方压缩（processImage）', type:'check', def:false, hint:'jSquash MozJPEG / UPNG.js 色彩量化' },
+      { key:'engine', label:'压缩引擎', type:'select', def:'jsquash', options:[{value:'jsquash',label:'jSquash (MozJPEG)'},{value:'upng',label:'UPNG.js (色彩量化 PNG)'}], showIf:{key:'useCompress',value:true} },
+      { key:'jqQuality', label:'JPEG 质量（%）', type:'range', def:80, min:40, max:95, unit:'%', showIf:[{key:'useCompress',value:true},{key:'engine',value:'jsquash'}] },
+      { key:'upngColors', label:'量化颜色数', type:'range', def:128, min:16, max:256, step:16, showIf:[{key:'useCompress',value:true},{key:'engine',value:'upng'}] }
+    ],
     'text-to-pdf': [ { key:'mode', label:'输出方式', type:'select', def:'print', options:[{value:'print',label:'浏览器打印'},{value:'image',label:'图片版 PDF'},{value:'text',label:'文本版 PDF'}] },
                      { key:'custom', label:'开启自定义排版（减少页数）', type:'check', def:false },
                      { key:'trimBlankLines', label:'删除空行', type:'check', def:false, hint:'勾选后自动移除纯空白行' },
@@ -115,7 +128,7 @@
   };
   // 工具支持的文件类型：pdf 工具需 PDF，图片工具需图片
   function accepts(t) {
-    if (t.name === 'image-to-pdf') return IMAGE_EXTS;
+    if (t.name === 'image-to-pdf' || t.name === 'long-image-to-pdf') return IMAGE_EXTS;
     if (t.name === 'text-to-pdf') return TEXT_EXTS;
     return ['PDF'];
   }
@@ -182,7 +195,11 @@
       const signaturePageWrapStyle = computed(() => ({ width:`${signaturePageSize.value.width * signaturePageScale.value}px`, height:`${signaturePageSize.value.height * signaturePageScale.value}px` }));
       const signaturePageStyle = computed(() => ({ width:`${signaturePageSize.value.width}px`, height:`${signaturePageSize.value.height}px`, transform:`scale(${signaturePageScale.value})` }));
       const toolOf = t => C.TOOLS.find(x => x.name === t.tool) || {icon:'⚙️',title:t.tool};
-      function paramVisible(p) { return !p.showIf || dialog.value.form[p.showIf.key] === p.showIf.value; }
+      function paramVisible(p) {
+        if (!p.showIf) return true;
+        const conditions = Array.isArray(p.showIf) ? p.showIf : [p.showIf];
+        return conditions.every(c => dialog.value.form[c.key] === c.value);
+      }
       function clampParam(p, value) {
         let n = Number(value);
         if (!Number.isFinite(n)) n = Number(p.def ?? p.min ?? 0);
@@ -977,7 +994,7 @@
         try {
           const fs = fsOverride || await taskFiles(task);
           const results = [];
-          const multi = fs.length>1 && task.tool!=='merge' && task.tool!=='image-to-pdf' && task.tool!=='merge-long-image';
+          const multi = fs.length>1 && task.tool!=='merge' && task.tool!=='image-to-pdf' && task.tool!=='long-image-to-pdf' && task.tool!=='merge-long-image';
           const groups = multi ? fs.map(f=>({ files:[f], label:true })) : (fs.length ? [{files:fs,label:false}] : []);
           for (let g=0; g<groups.length; g++) {
             const group = groups[g];
@@ -1003,7 +1020,7 @@
       async function execute(tool, fs, p, tick) {
         const bytes0=fs[0].bytes; const pwd=p.unlockPassword||undefined;
         const load = (bytes) => PDFLib.PDFDocument.load(bytes, pwd ? { password:pwd, ignoreEncryption:true } : { throwOnInvalidObject:false });
-        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'text-to-pdf':'文本转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
+        const toolTitles = { merge:'合并', split:'拆分', rotate:'旋转', rearrange:'重排', 'add-blank':'插入空白页', 'delete-pages':'删除页面', protect:'加密', unlock:'解密', metadata:'元数据', 'page-numbers':'页码', watermark:'水印', signature:'签名或印章', grayscale:'灰度', 'pdf-to-image':'转图片', 'merge-long-image':'合并长图', 'image-to-pdf':'转PDF', 'long-image-to-pdf':'长图转PDF', 'text-to-pdf':'文本转PDF', 'extract-images':'提取图片', 'pdf-to-text':'转文字', compress:'压缩', repair:'修复' };
         const baseName = (f) => f.name.replace(/\.[^.]+$/, '') || f.name;
         const saveName = (ext, f=fs[0]) => tool==='merge' ? `合并.${ext}` : tool==='merge-long-image' ? (fs.length>1 ? `合并长图.${ext}` : `${baseName(f)}_合并长图.${ext}`) : `${baseName(f)}_${toolTitles[tool]||tool}.${ext}`;
         tick(20);
@@ -1283,6 +1300,37 @@
           const doc=await PDFLib.PDFDocument.create();
           for (let i=0;i<fs.length;i++) { const f=fs[i]; const img = f.name.toLowerCase().endsWith('.png') ? await doc.embedPng(f.bytes) : await doc.embedJpg(f.bytes); const pg=doc.addPage([img.width,img.height]); pg.drawImage(img,0,0,img.width,img.height); tick(20+Math.round(70*(i+1)/fs.length)); }
           return [{name:saveName('pdf'),bytes:await doc.save()}];
+        }
+        if (tool==='long-image-to-pdf') {
+          if (!window.imgToPdf || typeof window.imgToPdf.longToPdf !== 'function') throw new Error('imgToPdf 未加载，无法切分长图');
+          const useCompress = !!p.useCompress;
+          const engine = p.engine === 'upng' ? 'upng' : 'jsquash';
+          let processImage;
+          if (useCompress && engine === 'jsquash') {
+            const quality = Math.max(0.01, Math.min(1, (Number(p.jqQuality) || 80) / 100));
+            processImage = async (ctx) => C.canvasToBytes(ctx.canvas, 'jpg', { quality, useJsquash: true });
+          } else if (useCompress) {
+            const colors = Math.max(16, Math.min(256, Number(p.upngColors) || 128));
+            processImage = async (ctx) => {
+              if (!window.UPNG || typeof window.UPNG.encode !== 'function') throw new Error('UPNG.js 未加载，无法压缩');
+              const img = ctx.imageData;
+              return new Uint8Array(window.UPNG.encode([img.data.buffer], img.width, img.height, colors));
+            };
+          }
+          const rawQuality = Number(p.sliceQuality);
+          const quality = Number.isFinite(rawQuality) && rawQuality > 0 ? Math.min(1, rawQuality) : 0;
+          const bytes = await window.imgToPdf.longToPdf(fs.map(f => f.bytes), {
+            pageSize: p.pageSize || 'A4',
+            orientation: p.orientation === 'landscape' ? 'landscape' : 'portrait',
+            margin: Math.max(0, Number(p.margin) || 0),
+            bgColor: p.bgColor || '#ffffff',
+            searchRatio: Math.max(0, Math.min(0.5, Number(p.searchRatio) || 0)),
+            smartCut: !!p.smartCut,
+            quality,
+            processImage
+          });
+          tick(95);
+          return [{name:saveName('pdf'),bytes}];
         }
         throw new Error('暂不支持的工具：'+tool);
       }

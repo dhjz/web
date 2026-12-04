@@ -331,6 +331,7 @@
     { name: 'pdf-to-image', title: 'PDF 转图片', desc: '导出 JPG / PNG', icon: '🖼️', cat: 'Convert' },
     { name: 'merge-long-image', title: '合并长图', desc: '每个 PDF 拼成一张长图，打包 ZIP', icon: '🧵', cat: 'Convert' },
     { name: 'image-to-pdf', title: '图片转 PDF', desc: '将图片合成 PDF', icon: '📷', cat: 'Convert' },
+    { name: 'long-image-to-pdf', title: '长图转PDF', desc: '长图自动切分并分页导出 PDF', icon: '📜', cat: 'Convert' },
     { name: 'extract-images', title: '提取图片', desc: '提取 PDF 内嵌图片', icon: '🖼️', cat: 'Convert' },
     { name: 'protect', title: '加密 PDF', desc: '使用密码保护文档', icon: '🔒', cat: 'Secure' },
     { name: 'unlock', title: '解除密码', desc: '移除 PDF 密码', icon: '🔓', cat: 'Secure' },
