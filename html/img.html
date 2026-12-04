@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>imgToPdf 1.2.1 演示</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f6f8fa; color: #1f2328; padding: 24px 16px; }
+    .app { max-width: 900px; margin: 0 auto; display: grid; gap: 16px; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .title { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #e8f0fe; color: #1a56db; font-weight: 500; }
+    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 16px; display: grid; gap: 14px; }
+    .drop { border: 2px dashed #c2cad4; border-radius: 8px; padding: 28px 16px; text-align: center; cursor: pointer; background: #fafbfc; transition: .15s; }
+    .drop:hover, .drop.over { border-color: #2563eb; background: #eff6ff; }
+    .drop-main { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+    .drop-sub { font-size: 12px; color: #656d76; }
+    .list-bar { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #57606a; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+    .item { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+    .thumb { width: 100%; height: 110px; object-fit: contain; background: #f3f4f6; display: block; }
+    .meta { padding: 6px 8px; font-size: 11px; color: #57606a; border-top: 1px solid #f0f2f5; }
+    .name { color: #1f2328; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ops { display: flex; border-top: 1px solid #f0f2f5; }
+    .ops button { flex: 1; border: 0; background: #fff; padding: 4px 0; cursor: pointer; font-size: 12px; color: #57606a; }
+    .ops button:hover { background: #f3f4f6; color: #1f2328; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
+    .field { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .field label { color: #57606a; white-space: nowrap; }
+    .ctrl { height: 32px; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: #1f2328; font: inherit; }
+    .ctrl-sm { width: 76px; }
+    .color { width: 34px; height: 32px; padding: 2px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; cursor: pointer; }
+    .tabs { display: inline-flex; background: #f0f2f5; padding: 3px; border-radius: 8px; gap: 4px; }
+    .tab { border: 0; background: transparent; padding: 6px 14px; border-radius: 6px; cursor: pointer; font: inherit; color: #57606a; }
+    .tab.active { background: #fff; color: #1f2328; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .sep { height: 1px; background: #eaeef2; }
+    .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; }
+    .hint { font-size: 12px; color: #656d76; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .btn { height: 36px; padding: 0 16px; border: 1px solid #d0d7de; border-radius: 7px; background: #fff; color: #1f2328; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn:hover:not(:disabled) { background: #f3f4f6; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 500; }
+    .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-link { border: 0; background: transparent; color: #2563eb; cursor: pointer; font: inherit; padding: 0 4px; }
+    .status { font-size: 13px; color: #1f2328; }
+    .err { color: #cf222e; }
+    .hide { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="head">
+      <div class="title">📄 imgToPdf 示例工具 <span class="badge" id="ver">loading...</span></div>
+      <div class="hint">支持点击上传 / 拖拽文件 / Ctrl+V 粘贴图片</div>
+    </div>
+
+    <div class="card">
+      <div class="drop" id="drop">
+        <div class="drop-main">🖼️ 点击选择图片，或将多张图片拖入此处</div>
+        <div class="drop-sub">支持 JPG / PNG / WebP / GIF / AVIF，也可直接按 Ctrl+V 粘贴截图</div>
+        <input id="fileInput" type="file" accept="image/*" multiple class="hide">
+      </div>
+      <div id="listWrap" class="hide">
+        <div class="list-bar">
+          <span id="summary"></span>
+          <button class="btn-link" id="clearBtn" type="button">🗑️ 清空全部</button>
+        </div>
+        <div class="grid" id="grid" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="tabs" id="modeTabs">
+          <button class="tab active" type="button" data-mode="merge">📑 合成模式 (toPdf)</button>
+          <button class="tab" type="button" data-mode="split">✂️ 长图自动切分 (longToPdf)</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="pageSize">纸张尺寸</label>
+          <select id="pageSize" class="ctrl">
+            <option value="fit">按图自适应 (fit)</option>
+            <option value="A4" selected>A4</option>
+            <option value="A3">A3</option>
+            <option value="A5">A5</option>
+            <option value="Letter">Letter</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="orientation">方向</label>
+          <select id="orientation" class="ctrl">
+            <option value="auto">自动</option>
+            <option value="portrait">纵向</option>
+            <option value="landscape">横向</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="margin">边距 (pt)</label>
+          <input id="margin" class="ctrl ctrl-sm" type="number" min="0" max="200" value="0">
+        </div>
+        <div class="field" id="fitField">
+          <label for="fit">适配</label>
+          <select id="fit" class="ctrl">
+            <option value="contain">等比居中</option>
+            <option value="stretch">拉伸铺满</option>
+          </select>
+        </div>
+        <div class="field hide" id="bgField">
+          <label for="bgColor">缺口填充色</label>
+          <input id="bgColor" class="color" type="color" value="#ffffff">
+        </div>
+        <div class="field hide" id="searchField">
+          <label for="searchRatio">防切搜索区</label>
+          <input id="searchRatio" class="ctrl ctrl-sm" type="number" min="0" max="0.5" step="0.05" value="0.15">
+        </div>
+        <div class="field hide" id="qualityField">
+          <label for="sliceQuality">默认切片 JPEG 质量</label>
+          <input id="sliceQuality" class="ctrl ctrl-sm" type="number" min="0" max="1" step="0.02" value="0.92">
+        </div>
+        <label class="check hide" id="smartField">
+          <input id="smartCut" type="checkbox"> 🧠 智能避开插图 (smartCut)
+        </label>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="row">
+        <label class="check">
+          <input id="useCompress" type="checkbox"> 🗜️ 启用第三方压缩 (processImage 回调)
+        </label>
+        <div class="row hide" id="compressOpts">
+          <div class="field">
+            <label for="engine">压缩引擎</label>
+            <select id="engine" class="ctrl">
+              <option value="jsquash">jSquash (MozJPEG)</option>
+              <option value="upng">UPNG.js (色彩量化 PNG)</option>
+            </select>
+          </div>
+          <div class="field" id="jqField">
+            <label for="jqQuality">JPEG 质量: <b id="jqVal">80</b></label>
+            <input id="jqQuality" type="range" min="40" max="95" value="80">
+          </div>
+          <div class="field hide" id="upngField">
+            <label for="upngColors">量化颜色数: <b id="upngVal">128</b></label>
+            <input id="upngColors" type="range" min="16" max="256" step="16" value="128">
+          </div>
+        </div>
+      </div>
+      <div class="hint" id="compressHint">
+        未勾选时：合成模式对 JPEG 零重编码直出，切分模式按上方 JPEG 质量（填 0 则无损）输出。
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="exportBtn" type="button" disabled>⚡ 导出 PDF</button>
+        <a class="btn hide" id="previewLink" target="_blank" rel="noopener">👁️ 新窗口预览</a>
+        <span class="status" id="status"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 本地 imgToPdf 1.2.1 -->
+  <script src="./imgToPdf.1.2.1.js"></script>
+  <!-- UPNG.js（依赖 pako，经 jsDelivr CDN 引入） -->
+  <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js"></script>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const state = { items: [], mode: 'merge', pdfUrl: null, jsquashEncode: null };
+
+      if (typeof imgToPdf === 'undefined') {
+        $('ver').textContent = '未加载';
+        $('status').innerHTML = '<span class="err">未找到 ./imgToPdf-1.2.0.js，请确认与 index.html 在同一目录。</span>';
+        return;
+      }
+      $('ver').textContent = 'v' + imgToPdf.version;
+
+      const fmtSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
+
+      // 按需加载 jSquash MozJPEG (ESM + WASM)
+      async function getJsquashEncoder() {
+        if (!state.jsquashEncode) {
+          $('status').textContent = '⏳ 正在从 CDN 加载 jSquash (WASM)...';
+          const mod = await import('https://cdn.jsdelivr.net/npm/@jsquash/jpeg@1.5.0/+esm');
+          state.jsquashEncode = mod.encode;
+        }
+        return state.jsquashEncode;
+      }
+
+      async function addFiles(fileList) {
+        const files = [...fileList].filter((f) => f && f.type.startsWith('image/'));
+        for (const file of files) {
+          const url = URL.createObjectURL(file);
+          const dims = await new Promise((res) => {
+            const im = new Image();
+            im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight });
+            im.onerror = () => res({ w: 0, h: 0 });
+            im.src = url;
+          });
+          state.items.push({ file, url, name: file.name || ('paste-' + Date.now() + '.png'), size: file.size, w: dims.w, h: dims.h });
+        }
+        renderList();
+      }
+
+      function renderList() {
+        const has = state.items.length > 0;
+        $('listWrap').classList.toggle('hide', !has);
+        $('exportBtn').disabled = !has;
+        const total = state.items.reduce((s, x) => s + x.size, 0);
+        $('summary').textContent = `已添加 ${state.items.length} 张图片，共 ${fmtSize(total)}`;
+        $('grid').innerHTML = state.items.map((it, i) => `
+          <div class="item">
+            <img class="thumb" src="${it.url}" alt="">
+            <div class="meta">
+              <div class="name" title="${it.name}">${i + 1}. ${it.name}</div>
+              <div>${it.w}×${it.h} · ${fmtSize(it.size)}</div>
+            </div>
+            <div class="ops">
+              <button type="button" data-act="left" data-i="${i}" title="前移">◀</button>
+              <button type="button" data-act="right" data-i="${i}" title="后移">▶</button>
+              <button type="button" data-act="del" data-i="${i}" title="移除">✕</button>
+            </div>
+          </div>`).join('');
+      }
+
+      function syncModeUI() {
+        const isSplit = state.mode === 'split';
+        $('modeTabs').querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
+        const fitOpt = $('pageSize').querySelector('option[value="fit"]');
+        fitOpt.disabled = isSplit;
+        if (isSplit && $('pageSize').value === 'fit') $('pageSize').value = 'A4';
+        $('orientation').querySelector('option[value="auto"]').disabled = isSplit;
+        if (isSplit && $('orientation').value === 'auto') $('orientation').value = 'portrait';
+        $('fitField').classList.toggle('hide', isSplit);
+        $('bgField').classList.toggle('hide', !isSplit);
+        $('searchField').classList.toggle('hide', !isSplit);
+        $('qualityField').classList.toggle('hide', !isSplit);
+        $('smartField').classList.toggle('hide', !isSplit);
+      }
+
+      function syncCompressUI() {
+        const on = $('useCompress').checked;
+        const isJq = $('engine').value === 'jsquash';
+        $('compressOpts').classList.toggle('hide', !on);
+        $('jqField').classList.toggle('hide', !isJq);
+        $('upngField').classList.toggle('hide', isJq);
+        $('compressHint').textContent = !on
+          ? '未勾选时：合成模式对 JPEG 零重编码直出，切分模式按上方 JPEG 质量（填 0 则无损）输出。'
+          : isJq
+            ? 'jSquash 使用 MozJPEG WASM 压缩并直出 /DCTDecode，体积压缩率通常最高（本地需通过 HTTP 服务打开以加载 WASM）。'
+            : 'UPNG.js 通过色彩量化降低色深，在保留文字锐度的同时显著提升 PDF 内置 FlateDecode 压缩率。';
+      }
+
+      // 构造传入 imgToPdf 的异步 processImage 回调
+      function buildProcessor() {
+        if (!$('useCompress').checked) return undefined;
+        const engine = $('engine').value;
+        const quality = Number($('jqQuality').value);
+        const colors = Number($('upngColors').value);
+
+        return async (ctx) => {
+          // longToPdf 直接提供惰性 imageData；toPdf 提供 bytes，先解码为 RGBA
+          let imgData = ctx.imageData;
+          if (!imgData) {
+            const dec = await imgToPdf.decodeImage(ctx.bytes);
+            imgData = new ImageData(new Uint8ClampedArray(dec.data), dec.width, dec.height);
+          }
+          if (engine === 'jsquash') {
+            const encode = await getJsquashEncoder();
+            return await encode(imgData, { quality });
+          }
+          if (typeof UPNG === 'undefined') throw new Error('UPNG.js 未从 CDN 加载成功');
+          return UPNG.encode([imgData.data.buffer], imgData.width, imgData.height, colors);
+        };
+      }
+
+      // 事件绑定：上传 / 拖拽 / Ctrl+V
+      $('drop').addEventListener('click', () => $('fileInput').click());
+      $('fileInput').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+      ['dragenter', 'dragover'].forEach((ev) => $('drop').addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.add('over'); }));
+      ['dragleave', 'drop'].forEach((ev) => $('drop').addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.remove('over'); }));
+      $('drop').addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
+      window.addEventListener('paste', (e) => {
+        const files = [...(e.clipboardData?.items || [])].filter((it) => it.type.startsWith('image/')).map((it) => it.getAsFile()).filter(Boolean);
+        if (files.length) { e.preventDefault(); addFiles(files); }
+      });
+
+      $('grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const i = Number(btn.dataset.i), act = btn.dataset.act;
+        if (act === 'del') { URL.revokeObjectURL(state.items[i].url); state.items.splice(i, 1); }
+        else if (act === 'left' && i > 0) [state.items[i - 1], state.items[i]] = [state.items[i], state.items[i - 1]];
+        else if (act === 'right' && i < state.items.length - 1) [state.items[i + 1], state.items[i]] = [state.items[i], state.items[i + 1]];
+        renderList();
+      });
+
+      $('clearBtn').addEventListener('click', () => {
+        state.items.forEach((x) => URL.revokeObjectURL(x.url));
+        state.items = [];
+        renderList();
+      });
+
+      $('modeTabs').addEventListener('click', (e) => {
+        const tab = e.target.closest('.tab');
+        if (!tab) return;
+        state.mode = tab.dataset.mode;
+        syncModeUI();
+      });
+
+      $('useCompress').addEventListener('change', syncCompressUI);
+      $('engine').addEventListener('change', syncCompressUI);
+      $('jqQuality').addEventListener('input', (e) => $('jqVal').textContent = e.target.value);
+      $('upngColors').addEventListener('input', (e) => $('upngVal').textContent = e.target.value);
+
+      $('exportBtn').addEventListener('click', async () => {
+        if (!state.items.length) return;
+        const btn = $('exportBtn');
+        btn.disabled = true;
+        $('status').textContent = '⏳ 正在生成 PDF...';
+        const t0 = performance.now();
+        try {
+          const files = state.items.map((x) => x.file);
+          const margin = Math.max(0, Number($('margin').value) || 0);
+          const processImage = buildProcessor();
+          let pdfBytes;
+
+          if (state.mode === 'merge') {
+            pdfBytes = await imgToPdf.toPdf(files, {
+              pageSize: $('pageSize').value,
+              orientation: $('orientation').value,
+              margin,
+              fit: $('fit').value,
+              processImage
+            });
+          } else {
+            const q = Number($('sliceQuality').value);
+            pdfBytes = await imgToPdf.longToPdf(files, {
+              pageSize: $('pageSize').value,
+              orientation: $('orientation').value,
+              margin,
+              bgColor: $('bgColor').value,
+              searchRatio: Number($('searchRatio').value) || 0.15,
+              smartCut: $('smartCut').checked,
+              quality: q > 0 ? Math.min(1, q) : 0,
+              processImage
+            });
+          }
+
+          if (state.pdfUrl) URL.revokeObjectURL(state.pdfUrl);
+          const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+          state.pdfUrl = URL.createObjectURL(blob);
+
+          const a = document.createElement('a');
+          a.href = state.pdfUrl;
+          a.download = `imgToPdf-${state.mode}-${Date.now()}.pdf`;
+          a.click();
+
+          $('previewLink').href = state.pdfUrl;
+          $('previewLink').classList.remove('hide');
+          const origTotal = state.items.reduce((s, x) => s + x.size, 0);
+          const ms = Math.round(performance.now() - t0);
+          $('status').textContent = `✅ 导出成功：${fmtSize(origTotal)} → ${fmtSize(blob.size)}（耗时 ${ms} ms）`;
+        } catch (err) {
+          console.error(err);
+          $('status').innerHTML = `<span class="err">❌ 导出失败：${err.message || err}</span>`;
+        } finally {
+          btn.disabled = !state.items.length;
+        }
+      });
+
+      syncModeUI();
+      syncCompressUI();
+    })();
+  </script>
+</body>
+</html>
