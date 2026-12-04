@@ -99,6 +99,7 @@
     'image-to-pdf': [
       { key:'pageSize', label:'纸张尺寸', type:'select', def:'fit', options:[{value:'fit',label:'按图自适应 (fit)'},{value:'A4',label:'A4'},{value:'A3',label:'A3'},{value:'A5',label:'A5'},{value:'Letter',label:'Letter'}] },
       { key:'orientation', label:'方向', type:'select', def:'auto', options:[{value:'auto',label:'自动'},{value:'portrait',label:'纵向'},{value:'landscape',label:'横向'}], hint:'fit 模式下忽略，方向始终跟随图片' },
+      { key:'scale', label:'页面缩放 (scale)', type:'numberRange', def:0.75, min:0.1, max:2, step:0.05, showIf:{key:'pageSize',value:'fit'}, hint:'仅 fit 模式生效：页面宽度 = 原图宽度 × scale；0.75 在 96dpi 查看器 100% 下 1:1 显示' },
       { key:'margin', label:'边距（pt）', type:'number', def:0, min:0, max:200, step:1 },
       { key:'fit', label:'适配', type:'select', def:'contain', options:[{value:'contain',label:'等比居中'},{value:'stretch',label:'拉伸铺满'}] }
     ],
@@ -1308,12 +1309,13 @@
           const pageSize=p.pageSize||'fit';
           const orientation=p.orientation||'auto';
           const fit=p.fit||'contain';
+          const scale=Math.max(0.01, Number(p.scale)||0.75);
           const m=Math.max(0, Math.min(200, Number(p.margin)||0));
           for (let i=0;i<fs.length;i++) {
             const f=fs[i];
             const img = f.name.toLowerCase().endsWith('.png') ? await doc.embedPng(f.bytes) : await doc.embedJpg(f.bytes);
             let pw, ph;
-            if (pageSize==='fit') { pw=img.width+m*2; ph=img.height+m*2; }
+            if (pageSize==='fit') { pw=img.width*scale+m*2; ph=img.height*scale+m*2; }
             else {
               const base=sizes[pageSize];
               if (!base) throw new Error('未知纸张尺寸：'+pageSize);
