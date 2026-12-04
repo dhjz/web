@@ -108,7 +108,6 @@
     throw new TypeError('Image must be Uint8Array, ArrayBuffer, or Blob/File');
   }
 
-  // 采样条带左右边缘多数色作为当前页背景色（兼容白底/暗黑/灰底文档）。
   function detectBg(data, W, sh) {
     const map = new Map(), xs = [0, Math.min(2, W - 1), Math.max(0, W - 3), W - 1], rStep = Math.max(1, sh >> 6);
     let best = null;
@@ -133,8 +132,7 @@
     if (sh <= 1) return y + targetH;
     stripCanvas.width = W; stripCanvas.height = sh;
     stripCtx.drawImage(bmp, 0, minY, W, sh, 0, 0, W, sh);
-    const data = stripCtx.getImageData(0, 0, W, sh).data, step = Math.max(1, W >> 8);
-    const normStart = Math.max(0, sh - normPx);
+    const data = stripCtx.getImageData(0, 0, W, sh).data, step = Math.max(1, W >> 8), normStart = Math.max(0, sh - normPx);
 
     if (smartCut) {
       const [br, bg, bb] = detectBg(data, W, sh), blank = new Uint8Array(sh);
@@ -146,7 +144,6 @@
         }
         if (nonBg <= 1) blank[r] = 1;
       }
-      // 1级：常规 searchRatio 窗口内找真背景空白带
       let bestRow = -1, bestScore = -Infinity;
       for (let r = normStart; r < sh; ) {
         if (!blank[r]) { r++; continue; }
@@ -155,7 +152,6 @@
         if (score > bestScore) { bestScore = score; bestRow = mid; }
       }
       if (bestRow !== -1) return minY + bestRow;
-      // 2级：扩大窗口向上找离页底最近的真背景空白带（优先宽度 >= 4px）
       let fallbackThin = -1;
       for (let r = normStart - 1; r >= 0; ) {
         if (!blank[r]) { r--; continue; }
@@ -167,7 +163,6 @@
       if (fallbackThin !== -1) return minY + fallbackThin;
     }
 
-    // 默认逻辑 / smartCut 3级降级兜底：常规窗口内水平色差能量寻缝
     const len = sh - normStart, E = new Float32Array(len); let minE = Infinity;
     for (let i = 0; i < len; i++) {
       let sum = 0, cnt = 0;
@@ -315,25 +310,29 @@
     return doc.build();
   }
 
-  // 自动切长图转 PDF：防切文字 + 可选 smartCut 避开插图 + 矢量底色填充 + 默认 JPEG 0.92 + 异步 processImage。
+  // 自动切长图转 PDF：支持 pageSize:'fit'（每页紧贴切片高度无留白），防切文字 + 可选 smartCut + 矢量底色 + 默认 JPEG 0.92 + 异步 processImage。
   async function longToPdf(images, opts = {}) {
     const list = Array.isArray(images) ? images : [images];
     if (!list.length) throw new Error('At least one image is required');
-    const { pageSize = 'A4', orientation = 'portrait', margin = 0, bgColor = '#ffffff', searchRatio = 0.15, smartCut = false, quality = 0.92, processImage } = opts;
-    const base = Array.isArray(pageSize) ? pageSize : SIZES[pageSize];
-    if (!base) throw new Error('Unknown pageSize: ' + pageSize);
-    const [mt, mr, mb, ml] = normMargin(margin), customSize = Array.isArray(pageSize) && !opts.orientation;
-    const land = customSize ? base[0] > base[1] : orientation === 'landscape';
-    const pw = customSize ? base[0] : (land ? Math.max(base[0], base[1]) : Math.min(base[0], base[1]));
-    const ph = customSize ? base[1] : (land ? Math.min(base[0], base[1]) : Math.max(base[0], base[1]));
-    const aw = pw - ml - mr, ah = ph - mt - mb; positive('Content area', aw, ah);
+    const { pageSize = 'A4', orientation = 'portrait', margin = 0, bgColor = '#ffffff', searchRatio = 0.15, smartCut = false, quality = 0.92, scale = 1, processImage } = opts;
+    const [mt, mr, mb, ml] = normMargin(margin), isFit = pageSize === 'fit';
+    let pw, ph, aw, ah;
+    if (!isFit) {
+      const base = Array.isArray(pageSize) ? pageSize : SIZES[pageSize];
+      if (!base) throw new Error('Unknown pageSize: ' + pageSize);
+      const customSize = Array.isArray(pageSize) && !opts.orientation, land = customSize ? base[0] > base[1] : orientation === 'landscape';
+      pw = customSize ? base[0] : (land ? Math.max(base[0], base[1]) : Math.min(base[0], base[1]));
+      ph = customSize ? base[1] : (land ? Math.min(base[0], base[1]) : Math.max(base[0], base[1]));
+      aw = pw - ml - mr; ah = ph - mt - mb; positive('Content area', aw, ah);
+    } else positive('Scale', scale);
     const bgRgb = bgColor ? parseColor(bgColor) : null, bgCss = bgRgb ? 'rgb(' + bgRgb.map((v) => Math.round(v * 255)).join(',') + ')' : null;
     const doc = createDoc(), sliceCanvas = makeCanvas(1, 1), sliceCtx = sliceCanvas.getContext('2d', { willReadFrequently: true });
     const stripCanvas = makeCanvas(1, 1), stripCtx = stripCanvas.getContext('2d', { willReadFrequently: true });
+    const fitRatio = orientation === 'landscape' ? SIZES.A4[0] / SIZES.A4[1] : SIZES.A4[1] / SIZES.A4[0];
     let pageIdx = 0;
     for (const item of list) {
       const bmp = await createImageBitmap(new Blob([await toBytes(item)])), W = bmp.width, H = bmp.height;
-      const targetH = Math.max(1, Math.floor(W * (ah / aw)));
+      const targetH = Math.max(1, isFit ? Math.min(Math.floor(W * fitRatio), Math.floor(14000 / scale)) : Math.floor(W * (ah / aw)));
       try {
         for (let y = 0; y < H; ) {
           const cutY = findCutY(bmp, y, targetH, searchRatio, stripCanvas, stripCtx, smartCut), sh = Math.max(1, cutY - y);
@@ -346,9 +345,11 @@
             if (custom != null) img = await doc.embedImage(await toBytes(custom));
           }
           if (!img) img = quality ? await doc.embedImage(await canvasToBytes(sliceCanvas, 'image/jpeg', quality)) : await doc.embedRaw(sliceCtx.getImageData(0, 0, W, sh).data, W, sh);
-          const p = doc.page(pw, ph), dh = sh * (aw / W);
-          if (bgRgb) p.ctx.fillRect(0, 0, pw, ph, bgRgb);
-          p.ctx.drawImage(img, ml, ph - mt - dh, aw, dh);
+          const curAw = isFit ? W * scale : aw, dh = isFit ? sh * scale : sh * (aw / W);
+          const curPw = isFit ? curAw + ml + mr : pw, curPh = isFit ? dh + mt + mb : ph;
+          const p = doc.page(curPw, curPh);
+          if (bgRgb) p.ctx.fillRect(0, 0, curPw, curPh, bgRgb);
+          p.ctx.drawImage(img, ml, curPh - mt - dh, curAw, dh);
           p.finish();
           y = cutY; pageIdx++;
         }
@@ -357,5 +358,5 @@
     return doc.build();
   }
 
-  global.imgToPdf = { version: '1.2.1', toPdf, longToPdf, createDoc, decodeImage, decodePng: decodeImage, isJpeg, isPng, SIZES };
+  global.imgToPdf = { version: '1.2.2', toPdf, longToPdf, createDoc, decodeImage, decodePng: decodeImage, isJpeg, isPng, SIZES };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>imgToPdf 1.2.1 演示</title>
+  <title>imgToPdf 1.2.2 演示</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f6f8fa; color: #1f2328; padding: 24px 16px; }
@@ -83,12 +83,16 @@
         <div class="field">
           <label for="pageSize">纸张尺寸</label>
           <select id="pageSize" class="ctrl">
-            <option value="fit">按图自适应 (fit)</option>
-            <option value="A4" selected>A4</option>
+            <option value="fit" selected>按图自适应 (fit)</option>
+            <option value="A4">A4</option>
             <option value="A3">A3</option>
             <option value="A5">A5</option>
             <option value="Letter">Letter</option>
           </select>
+        </div>
+        <div class="field" id="scaleField">
+          <label for="scale">缩放 (scale)</label>
+          <input id="scale" class="ctrl ctrl-sm" type="number" min="0.1" max="5" step="0.05" value="0.75" title="仅纸张为 fit 时生效；0.75 对应 96 DPI，100% 预览点对点清晰">
         </div>
         <div class="field">
           <label for="orientation">方向</label>
@@ -119,7 +123,7 @@
         </div>
         <div class="field hide" id="qualityField">
           <label for="sliceQuality">默认切片 JPEG 质量</label>
-          <input id="sliceQuality" class="ctrl ctrl-sm" type="number" min="0" max="1" step="0.02" value="0.92">
+          <input id="sliceQuality" class="ctrl ctrl-sm" type="number" min="0" max="1" step="0.02" value="0.92" title="填 0 走无损 FlateDecode">
         </div>
         <label class="check hide" id="smartField">
           <input id="smartCut" type="checkbox"> 🧠 智能避开插图 (smartCut)
@@ -164,8 +168,8 @@
     </div>
   </div>
 
-  <!-- 本地 imgToPdf 1.2.1 -->
-  <script src="./imgToPdf.1.2.1.js"></script>
+  <!-- 本地 imgToPdf 1.2.2 -->
+  <script src="./imgToPdf.js"></script>
   <!-- UPNG.js（依赖 pako，经 jsDelivr CDN 引入） -->
   <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js"></script>
@@ -177,14 +181,13 @@
 
       if (typeof imgToPdf === 'undefined') {
         $('ver').textContent = '未加载';
-        $('status').innerHTML = '<span class="err">未找到 ./imgToPdf-1.2.0.js，请确认与 index.html 在同一目录。</span>';
+        $('status').innerHTML = '<span class="err">未找到 ./imgToPdf-1.2.2.js，请确认与 index.html 在同一目录。</span>';
         return;
       }
       $('ver').textContent = 'v' + imgToPdf.version;
 
       const fmtSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 
-      // 按需加载 jSquash MozJPEG (ESM + WASM)
       async function getJsquashEncoder() {
         if (!state.jsquashEncode) {
           $('status').textContent = '⏳ 正在从 CDN 加载 jSquash (WASM)...';
@@ -232,13 +235,12 @@
 
       function syncModeUI() {
         const isSplit = state.mode === 'split';
+        const isFit = $('pageSize').value === 'fit';
         $('modeTabs').querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
-        const fitOpt = $('pageSize').querySelector('option[value="fit"]');
-        fitOpt.disabled = isSplit;
-        if (isSplit && $('pageSize').value === 'fit') $('pageSize').value = 'A4';
         $('orientation').querySelector('option[value="auto"]').disabled = isSplit;
         if (isSplit && $('orientation').value === 'auto') $('orientation').value = 'portrait';
-        $('fitField').classList.toggle('hide', isSplit);
+        $('scaleField').classList.toggle('hide', !isFit);
+        $('fitField').classList.toggle('hide', isSplit || isFit);
         $('bgField').classList.toggle('hide', !isSplit);
         $('searchField').classList.toggle('hide', !isSplit);
         $('qualityField').classList.toggle('hide', !isSplit);
@@ -258,7 +260,6 @@
             : 'UPNG.js 通过色彩量化降低色深，在保留文字锐度的同时显著提升 PDF 内置 FlateDecode 压缩率。';
       }
 
-      // 构造传入 imgToPdf 的异步 processImage 回调
       function buildProcessor() {
         if (!$('useCompress').checked) return undefined;
         const engine = $('engine').value;
@@ -266,7 +267,6 @@
         const colors = Number($('upngColors').value);
 
         return async (ctx) => {
-          // longToPdf 直接提供惰性 imageData；toPdf 提供 bytes，先解码为 RGBA
           let imgData = ctx.imageData;
           if (!imgData) {
             const dec = await imgToPdf.decodeImage(ctx.bytes);
@@ -281,7 +281,6 @@
         };
       }
 
-      // 事件绑定：上传 / 拖拽 / Ctrl+V
       $('drop').addEventListener('click', () => $('fileInput').click());
       $('fileInput').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
       ['dragenter', 'dragover'].forEach((ev) => $('drop').addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.add('over'); }));
@@ -315,6 +314,7 @@
         syncModeUI();
       });
 
+      $('pageSize').addEventListener('change', syncModeUI);
       $('useCompress').addEventListener('change', syncCompressUI);
       $('engine').addEventListener('change', syncCompressUI);
       $('jqQuality').addEventListener('input', (e) => $('jqVal').textContent = e.target.value);
@@ -329,6 +329,7 @@
         try {
           const files = state.items.map((x) => x.file);
           const margin = Math.max(0, Number($('margin').value) || 0);
+          const scale = Number($('scale').value) > 0 ? Number($('scale').value) : 0.75;
           const processImage = buildProcessor();
           let pdfBytes;
 
@@ -338,6 +339,7 @@
               orientation: $('orientation').value,
               margin,
               fit: $('fit').value,
+              scale,
               processImage
             });
           } else {
@@ -350,6 +352,7 @@
               searchRatio: Number($('searchRatio').value) || 0.15,
               smartCut: $('smartCut').checked,
               quality: q > 0 ? Math.min(1, q) : 0,
+              scale,
               processImage
             });
           }

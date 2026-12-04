@@ -103,8 +103,9 @@
       { key:'fit', label:'适配', type:'select', def:'contain', options:[{value:'contain',label:'等比居中'},{value:'stretch',label:'拉伸铺满'}] }
     ],
     'long-image-to-pdf': [
-      { key:'pageSize', label:'纸张尺寸', type:'select', def:'A4', options:[{value:'A4',label:'A4'},{value:'A3',label:'A3'},{value:'A5',label:'A5'},{value:'Letter',label:'Letter'}] },
-      { key:'orientation', label:'方向', type:'select', def:'portrait', options:[{value:'portrait',label:'纵向'},{value:'landscape',label:'横向'}] },
+      { key:'pageSize', label:'纸张尺寸', type:'select', def:'fit', options:[{value:'fit',label:'按切片自适应 (fit)'},{value:'A4',label:'A4'},{value:'A3',label:'A3'},{value:'A5',label:'A5'},{value:'Letter',label:'Letter'}] },
+      { key:'orientation', label:'方向', type:'select', def:'portrait', options:[{value:'portrait',label:'纵向'},{value:'landscape',label:'横向'}], hint:'fit 模式下用于决定切片宽高比' },
+      { key:'scale', label:'页面缩放 (scale)', type:'numberRange', def:0.75, min:0.1, max:2, step:0.05, showIf:{key:'pageSize',value:'fit'}, hint:'仅 fit 模式生效：页面宽度 = 原图宽度 × scale' },
       { key:'margin', label:'边距（pt）', type:'number', def:0, min:0, max:200, step:1 },
       { key:'bgColor', label:'缺口填充色', type:'color', def:'#ffffff' },
       { key:'searchRatio', label:'防切搜索区', type:'numberRange', def:0.15, min:0, max:0.5, step:0.05 },
@@ -1356,6 +1357,7 @@
             searchRatio: Math.max(0, Math.min(0.5, Number(p.searchRatio) || 0)),
             smartCut: !!p.smartCut,
             quality,
+            scale: Math.max(0.01, Number(p.scale) || 0.75),
             processImage
           });
           tick(95);
