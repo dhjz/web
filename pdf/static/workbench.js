@@ -96,7 +96,12 @@
                           { key:'useUpng', label:'UPNG.js 压缩（无损，体积更小）', type:'check', def:true, hint:'使用 UPNG.js 压缩（无损，体积更小）', showIf:{key:'format',value:'png'} },
                           { key:'outputMode', label:'输出方式', type:'select', def:'separate', options:[{value:'zip',label:'单个 ZIP'},{value:'separate',label:'多个文件'}] },
                           { ...PASSWORD, hint:'多个 PDF 使用同一密码；留空表示未加密' } ],
-    'image-to-pdf': [],
+    'image-to-pdf': [
+      { key:'pageSize', label:'纸张尺寸', type:'select', def:'fit', options:[{value:'fit',label:'按图自适应 (fit)'},{value:'A4',label:'A4'},{value:'A3',label:'A3'},{value:'A5',label:'A5'},{value:'Letter',label:'Letter'}] },
+      { key:'orientation', label:'方向', type:'select', def:'auto', options:[{value:'auto',label:'自动'},{value:'portrait',label:'纵向'},{value:'landscape',label:'横向'}], hint:'fit 模式下忽略，方向始终跟随图片' },
+      { key:'margin', label:'边距（pt）', type:'number', def:0, min:0, max:200, step:1 },
+      { key:'fit', label:'适配', type:'select', def:'contain', options:[{value:'contain',label:'等比居中'},{value:'stretch',label:'拉伸铺满'}] }
+    ],
     'long-image-to-pdf': [
       { key:'pageSize', label:'纸张尺寸', type:'select', def:'A4', options:[{value:'A4',label:'A4'},{value:'A3',label:'A3'},{value:'A5',label:'A5'},{value:'Letter',label:'Letter'}] },
       { key:'orientation', label:'方向', type:'select', def:'portrait', options:[{value:'portrait',label:'纵向'},{value:'landscape',label:'横向'}] },
@@ -1298,7 +1303,31 @@
         }
         if (tool==='image-to-pdf') {
           const doc=await PDFLib.PDFDocument.create();
-          for (let i=0;i<fs.length;i++) { const f=fs[i]; const img = f.name.toLowerCase().endsWith('.png') ? await doc.embedPng(f.bytes) : await doc.embedJpg(f.bytes); const pg=doc.addPage([img.width,img.height]); pg.drawImage(img,0,0,img.width,img.height); tick(20+Math.round(70*(i+1)/fs.length)); }
+          const sizes={ A3:[841.89,1190.55], A4:[595.28,841.89], A5:[419.53,595.28], Letter:[612,792] };
+          const pageSize=p.pageSize||'fit';
+          const orientation=p.orientation||'auto';
+          const fit=p.fit||'contain';
+          const m=Math.max(0, Math.min(200, Number(p.margin)||0));
+          for (let i=0;i<fs.length;i++) {
+            const f=fs[i];
+            const img = f.name.toLowerCase().endsWith('.png') ? await doc.embedPng(f.bytes) : await doc.embedJpg(f.bytes);
+            let pw, ph;
+            if (pageSize==='fit') { pw=img.width+m*2; ph=img.height+m*2; }
+            else {
+              const base=sizes[pageSize];
+              if (!base) throw new Error('未知纸张尺寸：'+pageSize);
+              const land=orientation==='landscape' || (orientation==='auto' && img.width>img.height);
+              pw=land?Math.max(base[0],base[1]):Math.min(base[0],base[1]);
+              ph=land?Math.min(base[0],base[1]):Math.max(base[0],base[1]);
+            }
+            const aw=pw-m*2, ah=ph-m*2;
+            if (aw<=0 || ah<=0) throw new Error('边距过大，内容区尺寸必须大于 0');
+            let dw=aw, dh=ah;
+            if (fit!=='stretch') { const r=Math.min(aw/img.width, ah/img.height); dw=img.width*r; dh=img.height*r; }
+            const pg=doc.addPage([pw,ph]);
+            pg.drawImage(img, { x:m+(aw-dw)/2, y:m+(ah-dh)/2, width:dw, height:dh });
+            tick(20+Math.round(70*(i+1)/fs.length));
+          }
           return [{name:saveName('pdf'),bytes:await doc.save()}];
         }
         if (tool==='long-image-to-pdf') {
