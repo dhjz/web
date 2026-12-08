@@ -17,7 +17,7 @@ window.config = {
         { name: '渐变色', short: '渐变色', url: './grad/index.html', color: '#1a7690' },
         { name: 'CSS三角', short: '三角', url: './border/index.html', color: '#20B2AA' },
         { name: 'JS混淆加密', short: 'JS混淆', url: './jsmix/index.html', color: '#089d56' },
-        { name: '代码美化', short: '代码', url: './code/index.html', color: '#8A2BE2' },
+        { name: '文本对比', short: '对比', url: './txt/index.html', color: '#8A2BE2' },
         { name: '文本处理', short: '文本', url: './tool.html', color: '#5F9EA0' },
         { name: 'UEditor', short: 'UEditor', url: './ueditor/index.html', color: '#FF6347' },
         { name: '爬虫采集', short: '采集', url: './spider/index.html', color: '#65cd32' },

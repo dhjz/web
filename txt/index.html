@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DiffForge — 精确字符级文本与代码对比工具</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%233b82f6'/%3E%3Cstop offset='100%25' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Crect x='10' y='13' width='20' height='38' rx='4' fill='%230f1117' fill-opacity='0.88'/%3E%3Crect x='34' y='13' width='20' height='38' rx='4' fill='%230f1117' fill-opacity='0.88'/%3E%3Crect x='14' y='20' width='12' height='4' rx='2' fill='%2394a3b8'/%3E%3Crect x='14' y='28' width='12' height='4' rx='2' fill='%23ef4444'/%3E%3Crect x='14' y='36' width='9' height='4' rx='2' fill='%2394a3b8'/%3E%3Crect x='38' y='20' width='12' height='4' rx='2' fill='%2394a3b8'/%3E%3Crect x='38' y='28' width='12' height='4' rx='2' fill='%2322c55e'/%3E%3Crect x='38' y='36' width='12' height='4' rx='2' fill='%2322c55e'/%3E%3C/svg%3E" />
+  <style>
+    :root { --bg-app: #0f1117; --bg-toolbar: #161922; --bg-subbar: #1c202b; --bg-btn: #232836; --bg-btn-hover: #2d3446; --bg-btn-active: #2563eb; --border-color: #2a3040; --text-primary: #e5e7eb; --text-secondary: #9ca3af; --text-muted: #6b7280; --accent: #3b82f6; --accent-soft: rgba(59, 130, 246, 0.16); --green: #22c55e; --green-soft: rgba(34, 197, 94, 0.15); --red: #ef4444; --red-soft: rgba(239, 68, 68, 0.15); --amber: #f59e0b; --amber-soft: rgba(245, 158, 11, 0.15); --shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+    html[data-theme="light"] { --bg-app: #f3f4f6; --bg-toolbar: #ffffff; --bg-subbar: #f8fafc; --bg-btn: #f1f5f9; --bg-btn-hover: #e2e8f0; --bg-btn-active: #2563eb; --border-color: #e2e8f0; --text-primary: #111827; --text-secondary: #4b5563; --text-muted: #9ca3af; --accent: #2563eb; --accent-soft: rgba(37, 99, 235, 0.12); --green: #16a34a; --green-soft: rgba(22, 163, 74, 0.12); --red: #dc2626; --red-soft: rgba(220, 38, 38, 0.12); --amber: #d97706; --amber-soft: rgba(217, 119, 6, 0.12); --shadow: 0 8px 24px rgba(15, 23, 42, 0.1); }
+    [v-cloak] { display: none; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; width: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg-app); color: var(--text-primary); font-size: 13px; }
+    .app { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: var(--bg-toolbar); border-bottom: 1px solid var(--border-color); user-select: none; z-index: 20; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: 0.2px; margin-right: 6px; color: var(--text-primary); }
+    .brand-badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff; font-size: 13px; font-weight: 800; }
+    .divider { width: 1px; height: 20px; background: var(--border-color); margin: 0 2px; }
+    .btn-group { display: inline-flex; align-items: center; gap: 4px; }
+    button, select { font-family: inherit; font-size: 12px; color: var(--text-primary); background: var(--bg-btn); border: 1px solid var(--border-color); border-radius: 6px; padding: 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: background 0.15s, border-color 0.15s, color 0.15s; white-space: nowrap; height: 28px; }
+    button:hover, select:hover { background: var(--bg-btn-hover); border-color: var(--text-muted); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    select { padding-right: 22px; outline: none; }
+    .nav-counter { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-secondary); padding: 0 6px; min-width: 56px; text-align: center; }
+    .spacer { flex: 1; }
+    .pane-headers { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg-subbar); border-bottom: 1px solid var(--border-color); height: 34px; flex-shrink: 0; }
+    .pane-headers.inline-mode { grid-template-columns: 1fr; }
+    .pane-headers.inline-mode .pane-header.right-pane { display: none; }
+    .pane-header { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 8px; min-width: 0; }
+    .pane-header.left-pane { border-right: 1px solid var(--border-color); }
+    .pane-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .pane-tag { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
+    .pane-tag.original { background: var(--red-soft); color: var(--red); }
+    .pane-tag.modified { background: var(--green-soft); color: var(--green); }
+    .pane-filename { color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pane-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .pane-actions button { height: 24px; padding: 2px 7px; font-size: 11px; }
+    .normalize-banner { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 4px 12px; background: var(--amber-soft); color: var(--amber); border-bottom: 1px solid var(--border-color); font-size: 12px; flex-shrink: 0; }
+    .editor-wrap { position: relative; flex: 1; min-height: 0; width: 100%; }
+    .diff-container { width: 100%; height: 100%; }
+    .drop-zones { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; z-index: 50; }
+    .drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(15, 17, 23, 0.72); backdrop-filter: blur(3px); border: 2px dashed var(--accent); margin: 10px; border-radius: 10px; color: #fff; font-size: 15px; font-weight: 600; transition: background 0.15s, transform 0.15s; }
+    .drop-zone.drag-over { background: rgba(37, 99, 235, 0.35); transform: scale(0.99); }
+    .loading-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg-app); z-index: 60; color: var(--text-secondary); }
+    .spinner { width: 28px; height: 28px; border: 3px solid var(--border-color); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .statusbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 12px; background: var(--bg-toolbar); border-top: 1px solid var(--border-color); font-size: 12px; color: var(--text-secondary); flex-shrink: 0; user-select: none; }
+    .stats-group { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .stat-pill { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+    .stat-add { color: var(--green); font-weight: 600; }
+    .stat-del { color: var(--red); font-weight: 600; }
+    .stat-mod { color: var(--amber); font-weight: 600; }
+    .stat-sim { color: var(--accent); font-weight: 600; }
+    .toast { position: fixed; bottom: 44px; right: 16px; background: var(--bg-subbar); color: var(--text-primary); border: 1px solid var(--border-color); box-shadow: var(--shadow); padding: 8px 14px; border-radius: 8px; font-size: 12px; z-index: 100; opacity: 0; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .monaco-editor .char-insert { background-color: rgba(34, 197, 94, 0.38) !important; border-bottom: 2px solid #22c55e; border-radius: 2px; }
+    .monaco-editor .char-delete { background-color: rgba(239, 68, 68, 0.38) !important; border-bottom: 2px solid #ef4444; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <div id="app" class="app" v-cloak>
+    <!-- Top Toolbar -->
+    <header class="toolbar">
+      <div class="brand">
+        <span class="brand-badge">≠</span>
+        <span>DiffForge</span>
+      </div>
+      <div class="divider"></div>
+
+      <div class="btn-group">
+        <button :disabled="!diffCount" @click="navigateDiff(-1)" title="上一处差异 (Shift+F7)">↑ 上一处</button>
+        <span class="nav-counter">{{ diffCount ? `${currentDiffIndex + 1} / ${diffCount}` : '0 / 0' }}</span>
+        <button :disabled="!diffCount" @click="navigateDiff(1)" title="下一处差异 (F7)">↓ 下一处</button>
+      </div>
+      <div class="divider"></div>
+
+      <div class="btn-group">
+        <button :disabled="!diffCount" @click="mergeCurrentHunk('r2l')" title="将当前差异块从右侧合并到左侧">← 采用右侧</button>
+        <button :disabled="!diffCount" @click="mergeCurrentHunk('l2r')" title="将当前差异块从左侧合并到右侧">采用左侧 →</button>
+      </div>
+      <div class="divider"></div>
+
+      <div class="btn-group">
+        <button :class="{ active: state.sideBySide }" @click="state.sideBySide = !state.sideBySide" title="切换并排/行内对比">
+          {{ state.sideBySide ? '并排视图' : '行内视图' }}
+        </button>
+        <button :class="{ active: state.onlyDiff }" @click="state.onlyDiff = !state.onlyDiff" title="折叠未修改的行，仅查看差异">仅看差异</button>
+        <button :class="{ active: state.wordWrap }" @click="state.wordWrap = !state.wordWrap" title="切换长行自动折行">自动折行</button>
+      </div>
+      <div class="divider"></div>
+
+      <div class="btn-group">
+        <button :class="{ active: state.ignoreTrim }" @click="state.ignoreTrim = !state.ignoreTrim" title="忽略每行首尾空白字符">忽略首尾空白</button>
+        <button :class="{ active: state.ignoreAllWs }" @click="toggleNormalize('ignoreAllWs')" title="对比时忽略所有空格、制表符与空行">忽略全部空白</button>
+        <button :class="{ active: state.ignoreCase }" @click="toggleNormalize('ignoreCase')" title="对比时忽略英文字母大小写">忽略大小写</button>
+        <button @click="formatBoth" title="自动格式化代码 (JSON/XML/HTML/CSS/JS)">格式化</button>
+        <button @click="sortJsonBoth" title="对 JSON 按 Key 递归排序并格式化后再对比">JSON 排序</button>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="btn-group">
+        <select v-model="state.lang" title="语法高亮语言">
+          <option v-for="item in LANGUAGES" :key="item.value" :value="item.value">{{ item.label }}</option>
+        </select>
+        <button @click="swapSides" title="交换左右两侧内容">⇄ 交换</button>
+        <button @click="loadSample" title="加载示例对比数据">示例</button>
+        <button @click="clearBoth" title="清空左右两侧内容">清空</button>
+        <button @click="state.theme = state.theme === 'dark' ? 'light' : 'dark'" title="切换暗色/亮色主题">
+          {{ state.theme === 'dark' ? '☀ 亮色' : '🌙 暗色' }}
+        </button>
+      </div>
+    </header>
+
+    <!-- Pane Sub-headers -->
+    <div class="pane-headers" :class="{ 'inline-mode': !state.sideBySide }">
+      <div v-for="pane in PANES" :key="pane.side" class="pane-header" :class="pane.paneClass">
+        <div class="pane-title-wrap">
+          <span class="pane-tag" :class="pane.tagClass">{{ pane.tag }}</span>
+          <span class="pane-filename">{{ pane.side === 'left' ? state.leftName : state.rightName }}</span>
+        </div>
+        <div class="pane-actions">
+          <button @click="triggerFile(pane.side)">打开文件</button>
+          <button @click="pasteSide(pane.side)">粘贴</button>
+          <button @click="copySide(pane.side)">复制</button>
+          <button @click="downloadSide(pane.side)">下载</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Normalization Notice Banner -->
+    <div v-if="state.ignoreAllWs || state.ignoreCase" class="normalize-banner">
+      <span>当前已开启「忽略全部空白 / 忽略大小写」归一化对比模式，编辑内容将被归一化处理；关闭开关后恢复原始文本。</span>
+    </div>
+
+    <!-- Monaco Diff Editor Container -->
+    <main class="editor-wrap" @dragenter.prevent="onDragEnter" @dragleave.prevent="onDragLeave" @dragover.prevent>
+      <div ref="diffContainer" class="diff-container"></div>
+
+      <div v-if="dragActive" class="drop-zones">
+        <div
+          v-for="pane in PANES"
+          :key="pane.side"
+          class="drop-zone"
+          :class="{ 'drag-over': dragOverSide === pane.side }"
+          @dragover.prevent="dragOverSide = pane.side"
+          @dragleave="dragOverSide = ''"
+          @drop.prevent="onDrop($event, pane.side)"
+        >
+          📄 释放以加载到「{{ pane.dropLabel }}」
+        </div>
+      </div>
+
+      <div v-if="loading" class="loading-overlay">
+        <div class="spinner"></div>
+        <div>正在加载 Monaco 对比引擎与语法高亮模块...</div>
+      </div>
+    </main>
+
+    <!-- Bottom Compact Stats Bar -->
+    <footer class="statusbar">
+      <div class="stats-group">
+        <span class="stat-pill">差异块: <strong>{{ diffCount }}</strong> 处</span>
+        <span class="stat-pill">
+          行变化:
+          <span class="stat-add">+{{ stats.linesAdd }}</span> /
+          <span class="stat-del">-{{ stats.linesDel }}</span> /
+          <span class="stat-mod">~{{ stats.linesMod }}</span>
+        </span>
+        <span class="stat-pill">
+          字级变化:
+          <span class="stat-add">+{{ stats.charsAdd }}</span> /
+          <span class="stat-del">-{{ stats.charsDel }}</span> 字
+        </span>
+        <span class="stat-pill">相似度: <span class="stat-sim">{{ stats.similarity }}%</span></span>
+      </div>
+      <div class="stats-group">
+        <span class="stat-pill">语言: {{ state.detectedLang }}{{ state.lang === 'auto' ? ' (自动)' : '' }}</span>
+        <span class="stat-pill">左 {{ stats.leftChars }} 字 ({{ stats.leftLines }} 行) | 右 {{ stats.rightChars }} 字 ({{ stats.rightLines }} 行)</span>
+        <span class="stat-pill">{{ savedStatus }}</span>
+      </div>
+    </footer>
+
+    <input ref="fileInputLeft" type="file" hidden @change="onFileChange($event, 'left')" />
+    <input ref="fileInputRight" type="file" hidden @change="onFileChange($event, 'right')" />
+    <div class="toast" :class="{ show: toastVisible }">{{ toastMsg }}</div>
+  </div>
+
+  <!-- Vue 3, js-beautify (loaded before Monaco AMD loader to avoid define.amd conflict) -->
+  <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/vue/3.5.13/vue.global.prod.min.js"></script>
+  <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/js-beautify/1.15.4/beautify.min.js"></script>
+  <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/js-beautify/1.15.4/beautify-html.min.js"></script>
+  <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/js-beautify/1.15.4/beautify-css.min.js"></script>
+  <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
+
+  <script>
+    const MONACO_BASE = 'https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/monaco-editor/0.52.2/min';
+    const STORAGE_KEY = 'diffforge_state_v1';
+
+    // Configure Monaco cross-origin Web Workers via data URL
+    window.MonacoEnvironment = {
+      getWorkerUrl: function () {
+        const code = `self.MonacoEnvironment = { baseUrl: '${MONACO_BASE}/' }; importScripts('${MONACO_BASE}/vs/base/worker/workerMain.js');`;
+        return `data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`;
+      }
+    };
+
+    const LANGUAGES = [
+      { value: 'auto', label: '语言: 自动识别' },
+      { value: 'plaintext', label: '纯文本 (Plain Text)' },
+      { value: 'json', label: 'JSON' },
+      { value: 'yaml', label: 'YAML' },
+      { value: 'nginx', label: 'Nginx 配置' },
+      { value: 'java', label: 'Java' },
+      { value: 'go', label: 'Go' },
+      { value: 'python', label: 'Python' },
+      { value: 'javascript', label: 'JavaScript' },
+      { value: 'typescript', label: 'TypeScript' },
+      { value: 'html', label: 'HTML' },
+      { value: 'xml', label: 'XML' },
+      { value: 'css', label: 'CSS' },
+      { value: 'sql', label: 'SQL' },
+      { value: 'shell', label: 'Shell / Bash' },
+      { value: 'dockerfile', label: 'Dockerfile' },
+      { value: 'ini', label: 'INI / Properties' },
+      { value: 'markdown', label: 'Markdown' },
+      { value: 'cpp', label: 'C / C++' },
+      { value: 'csharp', label: 'C#' },
+      { value: 'kotlin', label: 'Kotlin' },
+      { value: 'rust', label: 'Rust' },
+      { value: 'php', label: 'PHP' },
+      { value: 'ruby', label: 'Ruby' }
+    ];
+
+    const PANES = [
+      { side: 'left', paneClass: 'left-pane', tagClass: 'original', tag: '原始 (左)', dropLabel: '左侧 · 原始文本' },
+      { side: 'right', paneClass: 'right-pane', tagClass: 'modified', tag: '对比 (右)', dropLabel: '右侧 · 对比文本' }
+    ];
+
+    const EXT_LANG_MAP = {
+      js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
+      ts: 'typescript', tsx: 'typescript', json: 'json', jsonc: 'json',
+      html: 'html', htm: 'html', vue: 'html', xml: 'xml', svg: 'xml', pom: 'xml',
+      css: 'css', scss: 'scss', less: 'less', java: 'java', kt: 'kotlin', kts: 'kotlin',
+      cs: 'csharp', py: 'python', sql: 'sql', yml: 'yaml', yaml: 'yaml',
+      md: 'markdown', markdown: 'markdown', c: 'cpp', cpp: 'cpp', h: 'cpp', hpp: 'cpp',
+      go: 'go', rs: 'rust', php: 'php', rb: 'ruby', sh: 'shell', bash: 'shell', zsh: 'shell',
+      ini: 'ini', properties: 'ini', env: 'ini', toml: 'ini', nginx: 'nginx',
+      dockerfile: 'dockerfile', txt: 'plaintext', log: 'plaintext'
+    };
+
+    const SAMPLE_LEFT = `// 订单结算配置 (v1.0)
+{
+  "serviceName": "order-checkout",
+  "timeoutMs": 3000,
+  "retryCount": 2,
+  "notice": "尊敬的用户，您的订单将在15分钟内自动取消，请及时支付。",
+  "features": {
+    "couponEnabled": true,
+    "pointsDeduction": false,
+    "expressDelivery": true
+  },
+  "channels": ["alipay", "wechat", "unionpay"]
+}`;
+
+    const SAMPLE_RIGHT = `// 订单结算配置 (v1.2)
+{
+  "serviceName": "order-checkout-pro",
+  "timeoutMs": 5000,
+  "retryCount": 3,
+  "notice": "尊敬的VIP用户，您的订单将在30分钟内自动取消，请尽快完成支付！",
+  "features": {
+    "couponEnabled": true,
+    "pointsDeduction": true,
+    "expressDelivery": true,
+    "invoiceAutoIssue": true
+  },
+  "channels": ["alipay", "wechat", "applepay"]
+}`;
+
+    function detectLanguage(leftText, rightText, leftName, rightName) {
+      for (const name of [leftName, rightName]) {
+        if (!name) continue;
+        const lower = name.toLowerCase();
+        if (lower === 'dockerfile' || lower.endsWith('/dockerfile')) return 'dockerfile';
+        if (lower.includes('nginx') && lower.endsWith('.conf')) return 'nginx';
+        if (lower.includes('.')) {
+          const ext = lower.split('.').pop();
+          if (EXT_LANG_MAP[ext]) return EXT_LANG_MAP[ext];
+        }
+      }
+      const sample = (leftText.trim() || rightText.trim()).slice(0, 2000);
+      if (!sample) return 'plaintext';
+
+      if (sample.startsWith('{') || sample.startsWith('[')) {
+        try {
+          JSON.parse(leftText.trim() || rightText.trim());
+          return 'json';
+        } catch (_) {}
+      }
+      if (/^<\?xml\b/i.test(sample)) return 'xml';
+      if (/^<!DOCTYPE html|<html\b|<div\b|<script\b/i.test(sample)) return 'html';
+      if (/^<[a-zA-Z][\w:-]*(\s+[^>]*)?>[\s\S]*<\/[a-zA-Z][\w:-]*>/.test(sample)) return 'xml';
+      if (/\b(server\s*\{|location\s+[~^=/]|upstream\s+\w+\s*\{|proxy_pass\s+|server_name\s+|listen\s+\d+)/m.test(sample)) return 'nginx';
+      if (/^\s*FROM\s+[\w./:-]+/m.test(sample) && /^\s*(RUN|CMD|ENTRYPOINT|COPY|ADD|ENV|WORKDIR|EXPOSE)\s+/m.test(sample)) return 'dockerfile';
+      if (/\b(SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE\s+TABLE)\b/i.test(sample)) return 'sql';
+      if (/\b(package\s+\w+\s*;[\s\S]*?(public|private|class|interface)|public\s+class|private\s+final|System\.out\.println|@Override)\b/.test(sample)) return 'java';
+      if (/^\s*package\s+\w+/m.test(sample) && /\b(func\s+(\([^)]+\)\s*)?\w+\(|:=|import\s*\()/m.test(sample)) return 'go';
+      if (/\b(def\s+\w+\(|import\s+\w+\s+as|from\s+\w+\s+import|if\s+__name__\s*==)\b/.test(sample)) return 'python';
+      if (/^<\?php\b/i.test(sample)) return 'php';
+      if (/\b(interface\s+\w+|type\s+\w+\s*=|:\s*(string|number|boolean)\b)/.test(sample)) return 'typescript';
+      if (/\b(const|let|var|function|=>|module\.exports|export\s+default)\b/.test(sample)) return 'javascript';
+      if (/^\s*([\w.-]+\s*:\s*.*|-\s+[\w.-]+\s*:)/m.test(sample) && !sample.includes('{') && !sample.includes(';')) return 'yaml';
+      if (/[.#][\w-]+\s*\{[^}]*:[^}]*\}/m.test(sample)) return 'css';
+      if (/^#{1,6}\s+.+/m.test(sample) && /(\*\*.*\*\*|\[.*\]\(.*\)|```)/.test(sample)) return 'markdown';
+      if (/^\s*(\[[\w.-]+\]|[\w.-]+\s*=\s*.+)$/m.test(sample) && !sample.includes('{')) return 'ini';
+      return 'plaintext';
+    }
+
+    function formatXml(xml) {
+      let formatted = '';
+      let pad = 0;
+      const clean = xml.replace(/\r?\n/g, '').replace(/>\s+</g, '><').replace(/(>)(<)(\/*)/g, '$1\n$2$3');
+      clean.split('\n').forEach((node) => {
+        let indent = 0;
+        if (node.match(/.+<\/\w[^>]*>$/)) indent = 0;
+        else if (node.match(/^<\/\w/)) { if (pad !== 0) pad -= 1; }
+        else if (node.match(/^<\w([^>]*[^/])?>.*$/)) indent = 1;
+        formatted += '  '.repeat(pad) + node + '\n';
+        pad += indent;
+      });
+      return formatted.trim();
+    }
+
+    function formatCode(text, lang) {
+      if (!text.trim()) return text;
+      if (lang === 'json') return JSON.stringify(JSON.parse(text), null, 2);
+      if (lang === 'xml') return formatXml(text);
+      if (lang === 'html' && window.html_beautify) return window.html_beautify(text, { indent_size: 2 });
+      if ((lang === 'css' || lang === 'scss' || lang === 'less') && window.css_beautify) return window.css_beautify(text, { indent_size: 2 });
+      if ((lang === 'javascript' || lang === 'typescript') && window.js_beautify) return window.js_beautify(text, { indent_size: 2 });
+      try { return JSON.stringify(JSON.parse(text), null, 2); } catch (_) { return text; }
+    }
+
+    function sortJsonKeysDeep(val) {
+      if (Array.isArray(val)) return val.map(sortJsonKeysDeep);
+      if (val !== null && typeof val === 'object') {
+        return Object.keys(val).sort((a, b) => a.localeCompare(b)).reduce((acc, key) => {
+          acc[key] = sortJsonKeysDeep(val[key]);
+          return acc;
+        }, {});
+      }
+      return val;
+    }
+
+    function registerNginxLanguage() {
+      if (monaco.languages.getLanguages().some(l => l.id === 'nginx')) return;
+      monaco.languages.register({ id: 'nginx' });
+      monaco.languages.setLanguageConfiguration('nginx', {
+        comments: { lineComment: '#' },
+        brackets: [['{', '}'], ['(', ')']],
+        autoClosingPairs: [{ open: '{', close: '}' }, { open: '(', close: ')' }, { open: '"', close: '"' }, { open: "'", close: "'" }]
+      });
+      monaco.languages.setMonarchTokensProvider('nginx', {
+        keywords: [
+          'http', 'server', 'location', 'upstream', 'events', 'stream', 'mail', 'types', 'map', 'geo', 'if', 'limit_except',
+          'worker_processes', 'worker_connections', 'error_log', 'access_log', 'pid', 'user', 'include', 'default_type',
+          'sendfile', 'tcp_nopush', 'tcp_nodelay', 'keepalive_timeout', 'gzip', 'gzip_types', 'gzip_min_length', 'gzip_comp_level',
+          'listen', 'server_name', 'root', 'index', 'alias', 'try_files', 'return', 'rewrite', 'break', 'last', 'permanent', 'redirect',
+          'proxy_pass', 'proxy_set_header', 'proxy_http_version', 'proxy_connect_timeout', 'proxy_read_timeout', 'proxy_send_timeout',
+          'proxy_buffering', 'proxy_cache', 'proxy_redirect', 'fastcgi_pass', 'fastcgi_param', 'uwsgi_pass',
+          'ssl_certificate', 'ssl_certificate_key', 'ssl_protocols', 'ssl_ciphers', 'ssl_prefer_server_ciphers', 'ssl_session_cache',
+          'add_header', 'expires', 'client_max_body_size', 'error_page', 'allow', 'deny', 'auth_basic', 'auth_basic_user_file',
+          'set', 'resolver', 'limit_req', 'limit_req_zone', 'limit_conn', 'ip_hash', 'least_conn', 'keepalive', 'weight', 'max_fails', 'fail_timeout'
+        ],
+        constants: ['on', 'off', 'true', 'false', 'default_server', 'ssl', 'http2', 'down', 'backup'],
+        tokenizer: {
+          root: [
+            [/#.*$/, 'comment'],
+            [/\$[a-zA-Z_]\w*/, 'variable'],
+            [/\$\{[a-zA-Z_]\w*\}/, 'variable'],
+            [/"([^"\\]|\\.)*"/, 'string'],
+            [/'([^'\\]|\\.)*'/, 'string'],
+            [/\b\d+[kKmMgGsShHdDwW]?\b/, 'number'],
+            [/[{}();]/, 'delimiter'],
+            [/~\*|\^~|[=~!]/, 'operator'],
+            [/[a-zA-Z_][\w-]*/, { cases: { '@keywords': 'keyword', '@constants': 'constant', '@default': 'identifier' } }],
+            [/\/[^\s;{}]+/, 'string.regexp']
+          ]
+        }
+      });
+    }
+
+    const { createApp, reactive, ref, watch, onMounted, onBeforeUnmount } = Vue;
+
+    createApp({
+      setup() {
+        const diffContainer = ref(null);
+        const fileInputLeft = ref(null);
+        const fileInputRight = ref(null);
+
+        const state = reactive({
+          theme: 'dark',
+          lang: 'auto',
+          detectedLang: 'plaintext',
+          sideBySide: true,
+          onlyDiff: false,
+          wordWrap: false,
+          ignoreTrim: true,
+          ignoreAllWs: false,
+          ignoreCase: false,
+          leftName: '未命名（支持直接编辑或拖入文件）',
+          rightName: '未命名（支持直接编辑或拖入文件）',
+          rawLeft: null,
+          rawRight: null
+        });
+
+        const stats = reactive({
+          linesAdd: 0, linesDel: 0, linesMod: 0,
+          charsAdd: 0, charsDel: 0, similarity: '100.0',
+          leftChars: 0, leftLines: 0, rightChars: 0, rightLines: 0
+        });
+
+        const loading = ref(true);
+        const currentDiffIndex = ref(-1);
+        const diffCount = ref(0);
+        const savedStatus = ref('本地缓存: 就绪');
+        const toastMsg = ref('');
+        const toastVisible = ref(false);
+        const dragActive = ref(false);
+        const dragOverSide = ref('');
+
+        let diffEditor = null;
+        let originalModel = null;
+        let modifiedModel = null;
+        let lineChanges = [];
+        let isInternalUpdate = false;
+        let dragDepth = 0;
+        let toastTimer = null;
+        let saveTimer = null;
+        let statsTimer = null;
+
+        function showToast(msg) {
+          toastMsg.value = msg;
+          toastVisible.value = true;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => { toastVisible.value = false; }, 2200);
+        }
+
+        function applyLanguage() {
+          if (!originalModel || !modifiedModel) return;
+          const target = state.lang === 'auto'
+            ? detectLanguage(originalModel.getValue(), modifiedModel.getValue(), state.leftName, state.rightName)
+            : state.lang;
+          state.detectedLang = target;
+          monaco.editor.setModelLanguage(originalModel, target);
+          monaco.editor.setModelLanguage(modifiedModel, target);
+        }
+
+        function normalizeText(text) {
+          let out = text;
+          if (state.ignoreAllWs) {
+            out = out.split(/\r?\n/).map(l => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean).join('\n');
+          }
+          if (state.ignoreCase) out = out.toLowerCase();
+          return out;
+        }
+
+        function toggleNormalize(key) {
+          state[key] = !state[key];
+          if (!originalModel || !modifiedModel) return;
+          const active = state.ignoreAllWs || state.ignoreCase;
+          isInternalUpdate = true;
+          if (active) {
+            if (state.rawLeft === null) state.rawLeft = originalModel.getValue();
+            if (state.rawRight === null) state.rawRight = modifiedModel.getValue();
+            originalModel.setValue(normalizeText(state.rawLeft));
+            modifiedModel.setValue(normalizeText(state.rawRight));
+          } else {
+            if (state.rawLeft !== null) { originalModel.setValue(state.rawLeft); state.rawLeft = null; }
+            if (state.rawRight !== null) { modifiedModel.setValue(state.rawRight); state.rawRight = null; }
+          }
+          isInternalUpdate = false;
+          applyLanguage();
+          scheduleStatsUpdate();
+        }
+
+        function setEditorTexts(leftText, rightText) {
+          isInternalUpdate = true;
+          if (state.ignoreAllWs || state.ignoreCase) {
+            state.rawLeft = leftText;
+            state.rawRight = rightText;
+            originalModel.setValue(normalizeText(leftText));
+            modifiedModel.setValue(normalizeText(rightText));
+          } else {
+            originalModel.setValue(leftText);
+            modifiedModel.setValue(rightText);
+          }
+          isInternalUpdate = false;
+          applyLanguage();
+          scheduleStatsUpdate();
+          scheduleSave();
+        }
+
+        function updateDiffStats() {
+          if (!diffEditor || !originalModel || !modifiedModel) return;
+          const changes = diffEditor.getLineChanges() || [];
+          lineChanges = changes;
+          diffCount.value = changes.length;
+
+          let linesAdd = 0, linesDel = 0, linesMod = 0, charsAdd = 0, charsDel = 0;
+          for (const c of changes) {
+            const origCount = c.originalEndLineNumber >= c.originalStartLineNumber && c.originalStartLineNumber > 0
+              ? (c.originalEndLineNumber - c.originalStartLineNumber + 1) : 0;
+            const modCount = c.modifiedEndLineNumber >= c.modifiedStartLineNumber && c.modifiedStartLineNumber > 0
+              ? (c.modifiedEndLineNumber - c.modifiedStartLineNumber + 1) : 0;
+
+            if (origCount > 0 && modCount > 0) linesMod += Math.max(origCount, modCount);
+            else if (modCount > 0) linesAdd += modCount;
+            else if (origCount > 0) linesDel += origCount;
+
+            if (c.charChanges && c.charChanges.length > 0) {
+              for (const cc of c.charChanges) {
+                charsDel += originalModel.getValueInRange(new monaco.Range(cc.originalStartLineNumber, cc.originalStartColumn, cc.originalEndLineNumber, cc.originalEndColumn)).length;
+                charsAdd += modifiedModel.getValueInRange(new monaco.Range(cc.modifiedStartLineNumber, cc.modifiedStartColumn, cc.modifiedEndLineNumber, cc.modifiedEndColumn)).length;
+              }
+            } else {
+              for (let l = c.originalStartLineNumber; origCount > 0 && l <= c.originalEndLineNumber; l++) charsDel += originalModel.getLineContent(l).length;
+              for (let l = c.modifiedStartLineNumber; modCount > 0 && l <= c.modifiedEndLineNumber; l++) charsAdd += modifiedModel.getLineContent(l).length;
+            }
+          }
+
+          const leftText = originalModel.getValue();
+          const rightText = modifiedModel.getValue();
+          const maxChars = Math.max(leftText.length, rightText.length, 1);
+          const sim = leftText === rightText ? 100 : Math.max(0, ((maxChars - Math.min(maxChars, Math.max(charsAdd, charsDel))) / maxChars) * 100);
+
+          Object.assign(stats, {
+            linesAdd, linesDel, linesMod, charsAdd, charsDel,
+            similarity: sim.toFixed(1),
+            leftChars: leftText.length, leftLines: originalModel.getLineCount(),
+            rightChars: rightText.length, rightLines: modifiedModel.getLineCount()
+          });
+
+          if (changes.length === 0) currentDiffIndex.value = -1;
+          else if (currentDiffIndex.value < 0 || currentDiffIndex.value >= changes.length) currentDiffIndex.value = 0;
+        }
+
+        function scheduleStatsUpdate() {
+          clearTimeout(statsTimer);
+          statsTimer = setTimeout(updateDiffStats, 80);
+        }
+
+        function scheduleSave() {
+          clearTimeout(saveTimer);
+          savedStatus.value = '本地缓存: 保存中...';
+          saveTimer = setTimeout(() => {
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                theme: state.theme, lang: state.lang, sideBySide: state.sideBySide,
+                onlyDiff: state.onlyDiff, wordWrap: state.wordWrap, ignoreTrim: state.ignoreTrim,
+                leftName: state.leftName, rightName: state.rightName,
+                leftText: state.rawLeft !== null ? state.rawLeft : (originalModel ? originalModel.getValue() : ''),
+                rightText: state.rawRight !== null ? state.rawRight : (modifiedModel ? modifiedModel.getValue() : '')
+              }));
+              savedStatus.value = '本地缓存: 已保存';
+            } catch (_) {
+              savedStatus.value = '本地缓存: 超出容量';
+            }
+          }, 400);
+        }
+
+        function navigateDiff(step) {
+          if (!lineChanges.length) return;
+          currentDiffIndex.value = currentDiffIndex.value < 0
+            ? 0
+            : (currentDiffIndex.value + step + lineChanges.length) % lineChanges.length;
+          const target = lineChanges[currentDiffIndex.value];
+          const modLine = Math.max(1, target.modifiedStartLineNumber || 1);
+          diffEditor.getModifiedEditor().revealLineInCenter(modLine);
+          diffEditor.getModifiedEditor().setPosition({ lineNumber: modLine, column: 1 });
+          diffEditor.getOriginalEditor().revealLineInCenter(Math.max(1, target.originalStartLineNumber || 1));
+        }
+
+        function mergeCurrentHunk(direction) {
+          if (!lineChanges.length) return;
+          const idx = currentDiffIndex.value >= 0 && currentDiffIndex.value < lineChanges.length ? currentDiffIndex.value : 0;
+          const c = lineChanges[idx];
+
+          const getBlock = (model, startLine, endLine, anchorLine) => {
+            const lineCount = model.getLineCount();
+            if (startLine > 0 && endLine >= startLine) {
+              const range = new monaco.Range(startLine, 1, endLine, model.getLineMaxColumn(endLine));
+              return { range, text: model.getValueInRange(range), isEmpty: false };
+            }
+            const insertLine = Math.min(Math.max(1, anchorLine + 1), lineCount + 1);
+            if (insertLine > lineCount) {
+              const lastCol = model.getLineMaxColumn(lineCount);
+              return { range: new monaco.Range(lineCount, lastCol, lineCount, lastCol), text: '', isEmpty: true, appendAtEnd: true };
+            }
+            return { range: new monaco.Range(insertLine, 1, insertLine, 1), text: '', isEmpty: true };
+          };
+
+          const isL2R = direction === 'l2r';
+          const srcModel = isL2R ? originalModel : modifiedModel;
+          const dstModel = isL2R ? modifiedModel : originalModel;
+          const srcStart = isL2R ? c.originalStartLineNumber : c.modifiedStartLineNumber;
+          const srcEnd = isL2R ? c.originalEndLineNumber : c.modifiedEndLineNumber;
+          const dstStart = isL2R ? c.modifiedStartLineNumber : c.originalStartLineNumber;
+          const dstEnd = isL2R ? c.modifiedEndLineNumber : c.originalEndLineNumber;
+
+          const srcInfo = getBlock(srcModel, srcStart, srcEnd, srcEnd);
+          const dstInfo = getBlock(dstModel, dstStart, dstEnd, dstEnd);
+
+          if (srcInfo.isEmpty && !dstInfo.isEmpty) {
+            let delRange = dstInfo.range;
+            if (dstEnd < dstModel.getLineCount()) delRange = new monaco.Range(dstStart, 1, dstEnd + 1, 1);
+            else if (dstStart > 1) delRange = new monaco.Range(dstStart - 1, dstModel.getLineMaxColumn(dstStart - 1), dstEnd, dstModel.getLineMaxColumn(dstEnd));
+            dstModel.pushEditOperations([], [{ range: delRange, text: '' }], () => null);
+          } else if (!srcInfo.isEmpty && dstInfo.isEmpty) {
+            const insertText = dstInfo.appendAtEnd ? ((dstModel.getValue().length > 0 ? '\n' : '') + srcInfo.text) : (srcInfo.text + '\n');
+            dstModel.pushEditOperations([], [{ range: dstInfo.range, text: insertText }], () => null);
+          } else if (!srcInfo.isEmpty && !dstInfo.isEmpty) {
+            dstModel.pushEditOperations([], [{ range: dstInfo.range, text: srcInfo.text }], () => null);
+          }
+          showToast(isL2R ? '已将左侧差异合并到右侧' : '已将右侧差异合并到左侧');
+        }
+
+        function formatBoth() {
+          if (!originalModel || !modifiedModel) return;
+          try {
+            const lang = state.lang === 'auto' ? state.detectedLang : state.lang;
+            setEditorTexts(formatCode(originalModel.getValue(), lang), formatCode(modifiedModel.getValue(), lang));
+            showToast('已完成格式化');
+          } catch (err) {
+            showToast(`格式化失败: ${err.message}`);
+          }
+        }
+
+        function sortJsonBoth() {
+          if (!originalModel || !modifiedModel) return;
+          try {
+            const l = JSON.stringify(sortJsonKeysDeep(JSON.parse(originalModel.getValue())), null, 2);
+            const r = JSON.stringify(sortJsonKeysDeep(JSON.parse(modifiedModel.getValue())), null, 2);
+            setEditorTexts(l, r);
+            showToast('已完成 JSON Key 排序并格式化');
+          } catch (_) {
+            showToast('JSON 解析失败，请检查两侧是否为合法 JSON');
+          }
+        }
+
+        function swapSides() {
+          if (!originalModel || !modifiedModel) return;
+          const l = state.rawLeft !== null ? state.rawLeft : originalModel.getValue();
+          const r = state.rawRight !== null ? state.rawRight : modifiedModel.getValue();
+          [state.leftName, state.rightName] = [state.rightName, state.leftName];
+          setEditorTexts(r, l);
+          showToast('已交换左右内容');
+        }
+
+        function loadSample() {
+          state.leftName = 'checkout-v1.json';
+          state.rightName = 'checkout-v2.json';
+          setEditorTexts(SAMPLE_LEFT, SAMPLE_RIGHT);
+          showToast('已加载示例文本');
+        }
+
+        function clearBoth() {
+          state.leftName = '未命名';
+          state.rightName = '未命名';
+          setEditorTexts('', '');
+          showToast('已清空两侧内容');
+        }
+
+        function readFileIntoSide(file, side) {
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const content = e.target.result || '';
+            if (side === 'left') {
+              state.leftName = file.name;
+              setEditorTexts(content, state.rawRight !== null ? state.rawRight : modifiedModel.getValue());
+            } else {
+              state.rightName = file.name;
+              setEditorTexts(state.rawLeft !== null ? state.rawLeft : originalModel.getValue(), content);
+            }
+            showToast(`已加载文件: ${file.name}`);
+          };
+          reader.readAsText(file, 'utf-8');
+        }
+
+        const triggerFile = (side) => (side === 'left' ? fileInputLeft.value : fileInputRight.value)?.click();
+        const onFileChange = (e, side) => { readFileIntoSide(e.target.files[0], side); e.target.value = ''; };
+
+        async function pasteSide(side) {
+          try {
+            const text = await navigator.clipboard.readText();
+            if (side === 'left') setEditorTexts(text, state.rawRight !== null ? state.rawRight : modifiedModel.getValue());
+            else setEditorTexts(state.rawLeft !== null ? state.rawLeft : originalModel.getValue(), text);
+            showToast(`已粘贴到${side === 'left' ? '左侧' : '右侧'}`);
+          } catch (_) {
+            showToast('浏览器未授予剪贴板读取权限，请直接在编辑器内 Ctrl+V 粘贴');
+          }
+        }
+
+        async function copySide(side) {
+          const text = side === 'left' ? originalModel.getValue() : modifiedModel.getValue();
+          try {
+            await navigator.clipboard.writeText(text);
+            showToast(`已复制${side === 'left' ? '左侧' : '右侧'}内容`);
+          } catch (_) {
+            showToast('复制失败，请手动选中复制');
+          }
+        }
+
+        const LANG_EXT_MAP = {
+          plaintext: 'txt', json: 'json', yaml: 'yml', nginx: 'conf', java: 'java', go: 'go',
+          python: 'py', javascript: 'js', typescript: 'ts', html: 'html', xml: 'xml', css: 'css',
+          scss: 'scss', less: 'less', sql: 'sql', shell: 'sh', dockerfile: 'Dockerfile', ini: 'ini',
+          markdown: 'md', cpp: 'cpp', csharp: 'cs', kotlin: 'kt', rust: 'rs', php: 'php', ruby: 'rb'
+        };
+
+        function downloadSide(side) {
+          if (!originalModel || !modifiedModel) return;
+          const text = side === 'left' ? originalModel.getValue() : modifiedModel.getValue();
+          const rawName = side === 'left' ? state.leftName : state.rightName;
+          const lang = state.lang === 'auto' ? state.detectedLang : state.lang;
+          const ext = LANG_EXT_MAP[lang] || 'txt';
+          const filename = rawName && !rawName.startsWith('未命名')
+            ? rawName
+            : (ext === 'Dockerfile' ? 'Dockerfile' : `${side === 'left' ? 'original' : 'modified'}.${ext}`);
+
+          const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast(`已下载: ${filename}`);
+        }
+
+        const onDragEnter = () => { dragDepth++; dragActive.value = true; };
+        const onDragLeave = () => { if (--dragDepth <= 0) { dragDepth = 0; dragActive.value = false; } };
+        const onDrop = (e, side) => {
+          dragOverSide.value = '';
+          dragDepth = 0;
+          dragActive.value = false;
+          const file = e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) readFileIntoSide(file, side);
+        };
+
+        const onKeyDown = (e) => {
+          if (e.key === 'F7') { e.preventDefault(); navigateDiff(e.shiftKey ? -1 : 1); }
+        };
+
+        // Reactive watchers replacing manual DOM sync & save calls
+        watch(() => state.theme, (theme) => {
+          document.documentElement.setAttribute('data-theme', theme);
+          if (window.monaco) monaco.editor.setTheme(theme === 'dark' ? 'vs-dark' : 'vs');
+        });
+
+        watch(() => state.lang, applyLanguage);
+
+        watch(
+          [() => state.sideBySide, () => state.onlyDiff, () => state.wordWrap, () => state.ignoreTrim],
+          ([sideBySide, onlyDiff, wordWrap, ignoreTrim]) => {
+            if (!diffEditor) return;
+            diffEditor.updateOptions({
+              renderSideBySide: sideBySide,
+              hideUnchangedRegions: { enabled: onlyDiff },
+              wordWrap: wordWrap ? 'on' : 'off',
+              ignoreTrimWhitespace: ignoreTrim
+            });
+          }
+        );
+
+        watch(
+          [() => state.theme, () => state.lang, () => state.sideBySide, () => state.onlyDiff, () => state.wordWrap, () => state.ignoreTrim],
+          () => { if (!loading.value) scheduleSave(); }
+        );
+
+        onMounted(() => {
+          window.addEventListener('keydown', onKeyDown);
+
+          let saved = null;
+          try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (_) {}
+          if (saved) {
+            Object.assign(state, {
+              theme: saved.theme || 'dark',
+              lang: saved.lang || 'auto',
+              sideBySide: saved.sideBySide !== undefined ? saved.sideBySide : true,
+              onlyDiff: Boolean(saved.onlyDiff),
+              wordWrap: Boolean(saved.wordWrap),
+              ignoreTrim: saved.ignoreTrim !== undefined ? saved.ignoreTrim : true,
+              leftName: saved.leftName || state.leftName,
+              rightName: saved.rightName || state.rightName
+            });
+          }
+
+          require.config({ paths: { vs: `${MONACO_BASE}/vs` } });
+          require(['vs/editor/editor.main'], () => {
+            registerNginxLanguage();
+            const initLeft = saved && typeof saved.leftText === 'string' ? saved.leftText : SAMPLE_LEFT;
+            const initRight = saved && typeof saved.rightText === 'string' ? saved.rightText : SAMPLE_RIGHT;
+
+            originalModel = monaco.editor.createModel(initLeft, 'plaintext');
+            modifiedModel = monaco.editor.createModel(initRight, 'plaintext');
+
+            diffEditor = monaco.editor.createDiffEditor(diffContainer.value, {
+              theme: state.theme === 'dark' ? 'vs-dark' : 'vs',
+              automaticLayout: true,
+              originalEditable: true,
+              readOnly: false,
+              renderSideBySide: state.sideBySide,
+              useInlineViewWhenSpaceIsLimited: false,
+              enableSplitViewResizing: true,
+              diffAlgorithm: 'advanced',
+              ignoreTrimWhitespace: state.ignoreTrim,
+              renderIndicators: true,
+              renderMarginRevertIcon: true,
+              wordWrap: state.wordWrap ? 'on' : 'off',
+              hideUnchangedRegions: { enabled: state.onlyDiff },
+              minimap: { enabled: true },
+              fontSize: 13.5,
+              lineHeight: 21,
+              scrollBeyondLastLine: false,
+              smoothScrolling: true
+            });
+
+            diffEditor.setModel({ original: originalModel, modified: modifiedModel });
+            applyLanguage();
+
+            diffEditor.onDidUpdateDiff(updateDiffStats);
+            const onContentChange = () => {
+              if (isInternalUpdate) return;
+              if (state.lang === 'auto') applyLanguage();
+              scheduleStatsUpdate();
+              scheduleSave();
+            };
+            originalModel.onDidChangeContent(onContentChange);
+            modifiedModel.onDidChangeContent(onContentChange);
+
+            loading.value = false;
+            scheduleStatsUpdate();
+          });
+        });
+
+        onBeforeUnmount(() => {
+          window.removeEventListener('keydown', onKeyDown);
+          diffEditor?.dispose();
+          originalModel?.dispose();
+          modifiedModel?.dispose();
+        });
+
+        return {
+          LANGUAGES, PANES, diffContainer, fileInputLeft, fileInputRight,
+          state, stats, loading, currentDiffIndex, diffCount, savedStatus,
+          toastMsg, toastVisible, dragActive, dragOverSide,
+          navigateDiff, mergeCurrentHunk, toggleNormalize, formatBoth, sortJsonBoth,
+          swapSides, loadSample, clearBoth, triggerFile, onFileChange,
+          pasteSide, copySide, downloadSide, onDragEnter, onDragLeave, onDrop
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
