@@ -56,6 +56,13 @@
     .toast.show { opacity: 1; transform: translateY(0); }
     .monaco-editor .char-insert { background-color: rgba(34, 197, 94, 0.38) !important; border-bottom: 2px solid #22c55e; border-radius: 2px; }
     .monaco-editor .char-delete { background-color: rgba(239, 68, 68, 0.38) !important; border-bottom: 2px solid #ef4444; border-radius: 2px; }
+    .monaco-editor .diff-glyph-l2r, .monaco-editor .diff-glyph-r2l { cursor: pointer; border-radius: 3px; transition: background 0.15s; }
+    .monaco-editor .diff-glyph-l2r::before { content: "→"; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #60a5fa; font-weight: 700; font-size: 13px; }
+    .monaco-editor .diff-glyph-l2r:hover { background: rgba(59, 130, 246, 0.28); }
+    .monaco-editor .diff-glyph-r2l::before { content: "←"; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #34d399; font-weight: 700; font-size: 13px; }
+    .monaco-editor .diff-glyph-r2l:hover { background: rgba(34, 197, 94, 0.28); }
+    .monaco-editor .diff-glyph-active { background: rgba(245, 158, 11, 0.28); outline: 1px solid #f59e0b; }
+    .monaco-editor .active-diff-line { background: rgba(245, 158, 11, 0.14) !important; box-shadow: inset 3px 0 0 #f59e0b, inset 0 1px 0 rgba(245, 158, 11, 0.45), inset 0 -1px 0 rgba(245, 158, 11, 0.45); }
   </style>
 </head>
 <body>
@@ -76,8 +83,8 @@
       <div class="divider"></div>
 
       <div class="btn-group">
-        <button :disabled="!diffCount" @click="mergeCurrentHunk('r2l')" title="将当前差异块从右侧合并到左侧">← 采用右侧</button>
         <button :disabled="!diffCount" @click="mergeCurrentHunk('l2r')" title="将当前差异块从左侧合并到右侧">采用左侧 →</button>
+        <button :disabled="!diffCount" @click="mergeCurrentHunk('r2l')" title="将当前差异块从右侧合并到左侧">← 采用右侧</button>
       </div>
       <div class="divider"></div>
 
@@ -435,6 +442,8 @@
         let originalModel = null;
         let modifiedModel = null;
         let lineChanges = [];
+        let leftGlyphDecs = [];
+        let rightGlyphDecs = [];
         let isInternalUpdate = false;
         let dragDepth = 0;
         let toastTimer = null;
@@ -545,6 +554,45 @@
 
           if (changes.length === 0) currentDiffIndex.value = -1;
           else if (currentDiffIndex.value < 0 || currentDiffIndex.value >= changes.length) currentDiffIndex.value = 0;
+
+          renderPerHunkGlyphs(changes);
+        }
+
+        function renderPerHunkGlyphs(changes) {
+          if (!diffEditor) return;
+          const leftDecos = [];
+          const rightDecos = [];
+          changes.forEach((c, i) => {
+            const isActive = i === currentDiffIndex.value;
+            const origStart = Math.max(1, c.originalStartLineNumber);
+            const origEnd = Math.max(origStart, c.originalEndLineNumber);
+            const modStart = Math.max(1, c.modifiedStartLineNumber);
+            const modEnd = Math.max(modStart, c.modifiedEndLineNumber);
+
+            leftDecos.push({
+              range: new monaco.Range(origStart, 1, origStart, 1),
+              options: {
+                isWholeLine: false,
+                glyphMarginClassName: isActive ? 'diff-glyph-l2r diff-glyph-active' : 'diff-glyph-l2r',
+                glyphMarginHoverMessage: { value: '点击将此处差异合并到右侧 (→)' }
+              }
+            });
+            rightDecos.push({
+              range: new monaco.Range(modStart, 1, modStart, 1),
+              options: {
+                isWholeLine: false,
+                glyphMarginClassName: isActive ? 'diff-glyph-r2l diff-glyph-active' : 'diff-glyph-r2l',
+                glyphMarginHoverMessage: { value: '点击将此处差异合并到左侧 (←)' }
+              }
+            });
+
+            if (isActive) {
+              leftDecos.push({ range: new monaco.Range(origStart, 1, origEnd, 1), options: { isWholeLine: true, className: 'active-diff-line' } });
+              rightDecos.push({ range: new monaco.Range(modStart, 1, modEnd, 1), options: { isWholeLine: true, className: 'active-diff-line' } });
+            }
+          });
+          leftGlyphDecs = diffEditor.getOriginalEditor().deltaDecorations(leftGlyphDecs, leftDecos);
+          rightGlyphDecs = diffEditor.getModifiedEditor().deltaDecorations(rightGlyphDecs, rightDecos);
         }
 
         function scheduleStatsUpdate() {
@@ -586,6 +634,11 @@
         function mergeCurrentHunk(direction) {
           if (!lineChanges.length) return;
           const idx = currentDiffIndex.value >= 0 && currentDiffIndex.value < lineChanges.length ? currentDiffIndex.value : 0;
+          mergeHunkByIndex(idx, direction);
+        }
+
+        function mergeHunkByIndex(idx, direction) {
+          if (!lineChanges.length || idx < 0 || idx >= lineChanges.length) return;
           const c = lineChanges[idx];
 
           const getBlock = (model, startLine, endLine, anchorLine) => {
@@ -605,24 +658,39 @@
           const isL2R = direction === 'l2r';
           const srcModel = isL2R ? originalModel : modifiedModel;
           const dstModel = isL2R ? modifiedModel : originalModel;
+          const dstEditor = isL2R ? diffEditor.getModifiedEditor() : diffEditor.getOriginalEditor();
           const srcStart = isL2R ? c.originalStartLineNumber : c.modifiedStartLineNumber;
           const srcEnd = isL2R ? c.originalEndLineNumber : c.modifiedEndLineNumber;
           const dstStart = isL2R ? c.modifiedStartLineNumber : c.originalStartLineNumber;
           const dstEnd = isL2R ? c.modifiedEndLineNumber : c.originalEndLineNumber;
 
-          const srcInfo = getBlock(srcModel, srcStart, srcEnd, srcEnd);
-          const dstInfo = getBlock(dstModel, dstStart, dstEnd, dstEnd);
+          const srcInfo = getBlock(srcModel, srcStart, srcEnd, srcStart);
+          const dstInfo = getBlock(dstModel, dstStart, dstEnd, dstStart);
 
+          const anchorLine = Math.min(dstModel.getLineCount(), Math.max(1, dstStart));
+          const targetSel = [new monaco.Selection(anchorLine, 1, anchorLine, 1)];
+          const scrollTop = dstEditor.getScrollTop();
+
+          let editOp = null;
           if (srcInfo.isEmpty && !dstInfo.isEmpty) {
             let delRange = dstInfo.range;
             if (dstEnd < dstModel.getLineCount()) delRange = new monaco.Range(dstStart, 1, dstEnd + 1, 1);
             else if (dstStart > 1) delRange = new monaco.Range(dstStart - 1, dstModel.getLineMaxColumn(dstStart - 1), dstEnd, dstModel.getLineMaxColumn(dstEnd));
-            dstModel.pushEditOperations([], [{ range: delRange, text: '' }], () => null);
+            editOp = { range: delRange, text: '' };
           } else if (!srcInfo.isEmpty && dstInfo.isEmpty) {
             const insertText = dstInfo.appendAtEnd ? ((dstModel.getValue().length > 0 ? '\n' : '') + srcInfo.text) : (srcInfo.text + '\n');
-            dstModel.pushEditOperations([], [{ range: dstInfo.range, text: insertText }], () => null);
+            editOp = { range: dstInfo.range, text: insertText };
           } else if (!srcInfo.isEmpty && !dstInfo.isEmpty) {
-            dstModel.pushEditOperations([], [{ range: dstInfo.range, text: srcInfo.text }], () => null);
+            editOp = { range: dstInfo.range, text: srcInfo.text };
+          }
+
+          if (editOp) {
+            dstEditor.setPosition({ lineNumber: anchorLine, column: 1 });
+            dstModel.pushStackElement();
+            dstEditor.executeEdits(`diffforge-merge-${Date.now()}`, [editOp], targetSel);
+            dstModel.pushStackElement();
+            dstEditor.focus();
+            dstEditor.setScrollTop(scrollTop);
           }
           showToast(isL2R ? '已将左侧差异合并到右侧' : '已将右侧差异合并到左侧');
         }
@@ -761,6 +829,10 @@
           if (window.monaco) monaco.editor.setTheme(theme === 'dark' ? 'vs-dark' : 'vs');
         });
 
+        watch(currentDiffIndex, () => {
+          renderPerHunkGlyphs(lineChanges);
+        });
+
         watch(() => state.lang, applyLanguage);
 
         watch(
@@ -819,7 +891,9 @@
               diffAlgorithm: 'advanced',
               ignoreTrimWhitespace: state.ignoreTrim,
               renderIndicators: true,
-              renderMarginRevertIcon: true,
+              renderMarginRevertIcon: false,
+              renderGutterMenu: false,
+              glyphMargin: true,
               wordWrap: state.wordWrap ? 'on' : 'off',
               hideUnchangedRegions: { enabled: state.onlyDiff },
               minimap: { enabled: true },
@@ -830,17 +904,68 @@
             });
 
             diffEditor.setModel({ original: originalModel, modified: modifiedModel });
+            diffEditor.getOriginalEditor().updateOptions({ glyphMargin: true });
+            diffEditor.getModifiedEditor().updateOptions({ glyphMargin: true });
             applyLanguage();
 
+            diffEditor.getOriginalEditor().onMouseDown((e) => {
+              if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
+              const line = e.target.position?.lineNumber;
+              if (!line) return;
+              const idx = lineChanges.findIndex((c) => {
+                const start = Math.max(1, c.originalStartLineNumber);
+                const end = Math.max(start, c.originalEndLineNumber);
+                return line >= start && line <= end;
+              });
+              if (idx !== -1) { e.event.preventDefault(); mergeHunkByIndex(idx, 'l2r'); }
+            });
+
+            diffEditor.getModifiedEditor().onMouseDown((e) => {
+              if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
+              const line = e.target.position?.lineNumber;
+              if (!line) return;
+              const idx = lineChanges.findIndex((c) => {
+                const start = Math.max(1, c.modifiedStartLineNumber);
+                const end = Math.max(start, c.modifiedEndLineNumber);
+                return line >= start && line <= end;
+              });
+              if (idx !== -1) { e.event.preventDefault(); mergeHunkByIndex(idx, 'r2l'); }
+            });
+
+            const syncActiveFromCursor = (isOriginal) => (e) => {
+              const line = e.position?.lineNumber;
+              if (!line || !lineChanges.length) return;
+              const idx = lineChanges.findIndex((c) => {
+                const start = Math.max(1, isOriginal ? c.originalStartLineNumber : c.modifiedStartLineNumber);
+                const end = Math.max(start, isOriginal ? c.originalEndLineNumber : c.modifiedEndLineNumber);
+                return line >= start && line <= end;
+              });
+              if (idx !== -1 && idx !== currentDiffIndex.value) currentDiffIndex.value = idx;
+            };
+            diffEditor.getOriginalEditor().onDidChangeCursorPosition(syncActiveFromCursor(true));
+            diffEditor.getModifiedEditor().onDidChangeCursorPosition(syncActiveFromCursor(false));
+
             diffEditor.onDidUpdateDiff(updateDiffStats);
-            const onContentChange = () => {
+            const onContentChange = (editor) => (e) => {
               if (isInternalUpdate) return;
+              if ((e.isUndoing || e.isRedoing) && e.changes && e.changes.length > 0) {
+                const undoLine = e.changes[0].range.startLineNumber;
+                if (undoLine > 1) {
+                  requestAnimationFrame(() => {
+                    const pos = editor.getPosition();
+                    if (pos && pos.lineNumber === 1) {
+                      editor.setPosition({ lineNumber: undoLine, column: 1 });
+                      editor.revealLineInCenterIfOutsideViewport(undoLine);
+                    }
+                  });
+                }
+              }
               if (state.lang === 'auto') applyLanguage();
               scheduleStatsUpdate();
               scheduleSave();
             };
-            originalModel.onDidChangeContent(onContentChange);
-            modifiedModel.onDidChangeContent(onContentChange);
+            originalModel.onDidChangeContent(onContentChange(diffEditor.getOriginalEditor()));
+            modifiedModel.onDidChangeContent(onContentChange(diffEditor.getModifiedEditor()));
 
             loading.value = false;
             scheduleStatsUpdate();
