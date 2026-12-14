@@ -181,8 +181,8 @@
     font-size:12px;font-variant-numeric:tabular-nums;
     color:#4a5867;white-space:nowrap;letter-spacing:.01em;
 }
-.wx-day-t .hi{font-weight:600;color:#c2603a}
-.wx-day-t .lo{color:#6f8fb8}
+.wx-day-t .lo{font-weight:600;color:#e0453a}
+.wx-day-t .hi{font-weight:400;color:#6f8fb8}
 .wx-day-t .sep{color:#c3cedb;margin:0 2px}
 .wx-day-bot{display:flex;align-items:center;gap:4px;min-width:0}
 .wx-day-i{flex:none;font-size:13px;line-height:1}
@@ -237,8 +237,8 @@ body.dark-mode .wx-day:hover{background:rgba(95,176,255,.1)}
 body.dark-mode .wx-temp{color:#f1f6fc}
 body.dark-mode .wx-sub{color:#7f8ea3}
 body.dark-mode .wx-day-t{color:#d7e1ee}
-body.dark-mode .wx-day-t .hi{color:#ffab7a}
-body.dark-mode .wx-day-t .lo{color:#8ab6e8}
+body.dark-mode .wx-day-t .lo{color:#ff8d80}
+body.dark-mode .wx-day-t .hi{color:#8ab6e8}
 body.dark-mode .wx-day-t .sep{color:#455468}
 body.dark-mode .wx-sun{border-top-color:rgba(125,152,184,.12)}
 body.dark-mode .wx-sun b{color:#c3d2e4}
@@ -317,7 +317,7 @@ body.dark-mode .wx-err{color:#ff8f86}
     /* ============================ 渲染 ============================ */
     const state = { loading: false, rows: null, ts: 0, error: "" };
 
-    function buildCard(row) {
+    function buildCard(row, index) {
         const card = el("section", "wx-card");
         const d = row.data || {};
         const cur = d.current || {};
@@ -370,16 +370,18 @@ body.dark-mode .wx-err{color:#ff8f86}
         dates.slice(0, 3).forEach(function (date, i) {
             const dayCode = daily.weather_code ? daily.weather_code[i] : code;
             const dayInfo = wmo(dayCode);
+            const loVal = round(daily.temperature_2m_min ? daily.temperature_2m_min[i] : null);
+            const hiVal = round(daily.temperature_2m_max ? daily.temperature_2m_max[i] : null);
             const rowEl = el("div", "wx-day");
-            rowEl.title = date + " " + dayInfo[0];
+            rowEl.title = date + " " + dayInfo[0] + " · 低温 " + loVal + "° / 高温 " + hiVal + "°";
 
             const top = el("div", "wx-day-top");
             top.appendChild(el("span", "wx-day-n", DAY_NAMES[i] || date));
 
             const temps = el("span", "wx-day-t");
-            temps.appendChild(el("span", "hi", round(daily.temperature_2m_max ? daily.temperature_2m_max[i] : null) + "°"));
+            temps.appendChild(el("span", "lo", loVal + "°"));
             temps.appendChild(el("span", "sep", "/"));
-            temps.appendChild(el("span", "lo", round(daily.temperature_2m_min ? daily.temperature_2m_min[i] : null) + "°"));
+            temps.appendChild(el("span", "hi", hiVal + "°"));
             top.appendChild(temps);
             rowEl.appendChild(top);
 
@@ -392,21 +394,23 @@ body.dark-mode .wx-err{color:#ff8f86}
         });
         card.appendChild(days);
 
-        // 今天日出日落
-        const sun = el("div", "wx-sun");
-        const rise = el("span");
-        rise.title = "日出";
-        rise.appendChild(el("i", null, "🌅"));
-        rise.appendChild(document.createTextNode("日出 "));
-        rise.appendChild(el("b", null, timeHM(daily.sunrise && daily.sunrise[0])));
-        const set = el("span");
-        set.title = "日落";
-        set.appendChild(el("i", null, "🌇"));
-        set.appendChild(document.createTextNode("日落 "));
-        set.appendChild(el("b", null, timeHM(daily.sunset && daily.sunset[0])));
-        sun.appendChild(rise);
-        sun.appendChild(set);
-        card.appendChild(sun);
+        // 今天日出日落：只给主城市（第一个）显示
+        if (index === 0) {
+            const sun = el("div", "wx-sun");
+            const rise = el("span");
+            rise.title = "日出";
+            rise.appendChild(el("i", null, "🌅"));
+            rise.appendChild(document.createTextNode("日出 "));
+            rise.appendChild(el("b", null, timeHM(daily.sunrise && daily.sunrise[0])));
+            const set = el("span");
+            set.title = "日落";
+            set.appendChild(el("i", null, "🌇"));
+            set.appendChild(document.createTextNode("日落 "));
+            set.appendChild(el("b", null, timeHM(daily.sunset && daily.sunset[0])));
+            sun.appendChild(rise);
+            sun.appendChild(set);
+            card.appendChild(sun);
+        }
 
         return card;
     }
@@ -437,7 +441,7 @@ body.dark-mode .wx-err{color:#ff8f86}
             if (state.error && !state.loading) bodyEl.appendChild(el("div", "wx-err", state.error));
             return;
         }
-        state.rows.forEach(function (row) { bodyEl.appendChild(buildCard(row)); });
+        state.rows.forEach(function (row, i) { bodyEl.appendChild(buildCard(row, i)); });
         if (state.error) bodyEl.appendChild(el("div", "wx-err", state.error));
     }
 
