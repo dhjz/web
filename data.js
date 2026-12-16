@@ -90,6 +90,7 @@ window.config = {
         { name: '字帖', short: '字帖', url: 'https://zt.199311.xyz/', color: '#1d4ed8' },
         { name: '天气', short: '天气', url: './apis/weather.html', color: '#1d4ed8' },
         { name: 'FM收音机', short: 'FM', url: './fm/index.html', color: '#7d910c' },
+        { name: '视频解析', short: '解析', url: 'https://v.199311.xyz/', color: '#774BED' },
       ]
     },
     {
