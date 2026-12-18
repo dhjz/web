@@ -1868,7 +1868,7 @@
     return String(css || '').replace(/(^|[;{"])\s*(font-size|line-height|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?)\s*:\s*([^;"]+)/gi,
       (all, sep, prop, value) => {
         if (prop.toLowerCase() === 'font-size') return sep + prop + ':' + compactFontSize(value.trim(), isBody);
-        if (prop.toLowerCase() === 'line-height') return sep + prop + ':1.5';
+        if (prop.toLowerCase() === 'line-height') return sep + prop + ':1.6';
         return sep + prop + ':' + compactSpacingValue(value);
       });
   }

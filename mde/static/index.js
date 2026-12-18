@@ -159,7 +159,7 @@ const app = Vue.createApp({
         css = this.templateCSS;
       }
       return css
-        + (this.isCompact ? '\n.preview-content { line-height: 1.5; }' : '')
+        + (this.isCompact ? '\n.preview-content { line-height: 1.6; }' : '')
         + (this.forceWordBreak ? '\n.preview-content { word-break: break-all; }' : '')
         + (this.noWrapTableHeader ? '\n.preview-content th { white-space: nowrap; }' : '');
     }

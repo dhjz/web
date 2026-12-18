@@ -397,7 +397,7 @@ function compactConfig(config) {
   result.sizes.h3 = Math.max(9, result.sizes.h3 - 2);
   result.sizes.text = Math.max(11, result.sizes.text - 2);
   result.sizes.code = Math.max(11, result.sizes.text - 1);
-  result.spacing.lineHeight = 1.5;
+  result.spacing.lineHeight = 1.6;
   return result;
 }
 
