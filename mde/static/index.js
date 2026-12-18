@@ -2,6 +2,8 @@ const HISTORY_STORAGE_KEY = 'md-converter-history';
 const TEMPLATE_CONFIG_STORAGE_KEY = 'md-converter-template-config';
 const LAST_TEMPLATE_ID_STORAGE_KEY = 'md-converter-last-template-id';
 const TABLE_HEADER_NOWRAP_STORAGE_KEY = 'md-converter-table-header-nowrap';
+const DENSITY_STORAGE_KEY = 'md-converter-density-mode';
+const FORCE_WORD_BREAK_STORAGE_KEY = 'md-converter-force-word-break';
 const MAX_HISTORY_DEFAULT = 15;
 
 function loadHistoryFromStorage() {
@@ -123,6 +125,8 @@ const app = Vue.createApp({
       ],
       leftWidth: parseFloat(localStorage.getItem('panel-width')) || 50,
       noWrapTableHeader: localStorage.getItem(TABLE_HEADER_NOWRAP_STORAGE_KEY) !== 'false',
+      densityMode: localStorage.getItem(DENSITY_STORAGE_KEY) === 'compact' ? 'compact' : 'normal',
+      forceWordBreak: localStorage.getItem(FORCE_WORD_BREAK_STORAGE_KEY) === 'true',
       themeKey: 0
     };
   },
@@ -139,8 +143,25 @@ const app = Vue.createApp({
       }
       return this.editConfig;
     },
+    isCompact() {
+      return this.densityMode === 'compact';
+    },
+    effectiveConfig() {
+      return this.isCompact ? compactConfig(this.currentConfig) : this.currentConfig;
+    },
     effectiveTemplateCSS() {
-      return this.templateCSS + (this.noWrapTableHeader ? '\n.preview-content th { white-space: nowrap; }' : '');
+      let css;
+      if (this.currentTemplate && this.currentTemplate.theme && this.isCompact) {
+        css = window.generateTypesetThemeCSS(window.compactTheme(this.currentTemplate.theme));
+      } else if (this.isCompact) {
+        css = compactSpacingCSS(generateTemplateCSS(this.effectiveConfig));
+      } else {
+        css = this.templateCSS;
+      }
+      return css
+        + (this.isCompact ? '\n.preview-content { line-height: 1.5; }' : '')
+        + (this.forceWordBreak ? '\n.preview-content { word-break: break-all; }' : '')
+        + (this.noWrapTableHeader ? '\n.preview-content th { white-space: nowrap; }' : '');
     }
   },
   watch: {
@@ -160,6 +181,15 @@ const app = Vue.createApp({
     noWrapTableHeader(value) {
       localStorage.setItem(TABLE_HEADER_NOWRAP_STORAGE_KEY, String(value));
     },
+    forceWordBreak(value) {
+      localStorage.setItem(FORCE_WORD_BREAK_STORAGE_KEY, String(value));
+    },
+    densityMode(value) {
+      localStorage.setItem(DENSITY_STORAGE_KEY, value);
+      this.themeKey += 1;
+      this.renderMarkdown();
+      this.$nextTick(() => this.applyThemeDecor());
+    },
     renderedHTML() {
       this.$nextTick(() => this.applyThemeDecor());
     }
@@ -173,7 +203,8 @@ const app = Vue.createApp({
     applyThemeDecor() {
       if (!this.currentTemplate || !this.currentTemplate.theme) return;
       const el = this.$refs.previewContent;
-      if (el) window.applyTypesetDecor(el, this.currentTemplate.theme);
+      const theme = this.isCompact ? window.compactTheme(this.currentTemplate.theme) : this.currentTemplate.theme;
+      if (el) window.applyTypesetDecor(el, theme);
     },
     getPreviewHTML() {
       const el = this.$refs.previewContent;
@@ -447,9 +478,8 @@ const app = Vue.createApp({
     async handleExportWord() {
       ElementPlus.ElMessage.info('正在生成 Word 文档...');
       try {
-        const config = this.currentTemplate ? this.currentTemplate.config : this.editConfig;
         const filename = extractFilename(this.markdownText) + '.docx';
-        await exportAsDocx(this.getPreviewHTML(), config, filename, this.noWrapTableHeader);
+        await exportAsDocx(this.getPreviewHTML(), this.effectiveConfig, filename, this.noWrapTableHeader, this.isCompact, this.forceWordBreak);
         this.saveToHistory();
         ElementPlus.ElMessage.success('Word 文件已下载');
       } catch (e) {

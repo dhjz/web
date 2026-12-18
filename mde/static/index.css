@@ -19,7 +19,7 @@ body { background: #f5f7fa; overflow: hidden; }
 .input-textarea { flex: 1; width: 100%; border: 1px solid #dcdfe6; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.6; resize: none; outline: none; font-family: 'Consolas', 'Monaco', monospace; }
 .input-textarea:focus { border-color: #667eea; box-shadow: 0 0 0 2px rgba(102,126,234,0.2); }
 .preview-container { flex: 1; background: #fafafa; border-radius: 8px; padding: 20px; overflow-y: auto;}
-.preview-paper { background: white; width: 100%; min-height: 100%; padding: 40px 50px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-radius: 4px; margin: 0 auto; }
+.preview-paper { background: white; width: 100%; min-height: 100%; padding: 20px 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-radius: 4px; margin: 0 auto; }
 .preview-content { font-size: 14px; line-height: 1.8; }
 .preview-content pre code { text-shadow: none !important; white-space: pre-wrap !important; word-break: break-word !important; }
 .preview-content pre { box-shadow: none !important; }

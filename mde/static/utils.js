@@ -390,6 +390,27 @@ function getContentBounds(imageData) {
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
 
+function compactConfig(config) {
+  const result = JSON.parse(JSON.stringify(config));
+  result.sizes.h1 = Math.max(9, result.sizes.h1 - 2);
+  result.sizes.h2 = Math.max(9, result.sizes.h2 - 2);
+  result.sizes.h3 = Math.max(9, result.sizes.h3 - 2);
+  result.sizes.text = Math.max(11, result.sizes.text - 2);
+  result.sizes.code = Math.max(11, result.sizes.text - 1);
+  result.spacing.lineHeight = 1.5;
+  return result;
+}
+
+function compactSpacingCSS(css) {
+  return String(css || '').replace(/(^|[;{])\s*(margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?)\s*:\s*([^;}]+)/gi,
+    (all, sep, prop, value) => {
+      const scaled = String(value).replace(/(-?\d+(?:\.\d+)?)(px|pt|em|rem|%)/g, (m, num, unit) => {
+        return +(parseFloat(num) * 0.75).toFixed(2) + unit;
+      });
+      return sep + prop + ':' + scaled;
+    });
+}
+
 function generateTemplateCSS(config) {
   const { colors, fonts, sizes, spacing } = config;
   return `
@@ -401,7 +422,7 @@ function generateTemplateCSS(config) {
     .preview-content p { color: ${colors.text}; font-family: ${fonts.text}; font-size: ${sizes.text}pt; line-height: ${spacing.lineHeight}; margin: 0 0 ${spacing.paragraphMargin}px 0; }
     .preview-content a { color: ${colors.link}; text-decoration: none; }
     .preview-content a:hover { text-decoration: underline; }
-    .preview-content code { font-family: ${fonts.code}; background: ${colors.codeBg}; padding: 2px 6px; border-radius: 4px; font-size: ${sizes.text - 1}pt; white-space: pre-wrap; }
+    .preview-content code { font-family: ${fonts.code}; background: ${colors.codeBg}; padding: 2px 6px; border-radius: 4px; font-size: ${sizes.code || sizes.text - 1}pt; white-space: pre-wrap; }
     .preview-content pre { background: ${colors.codeBg}; padding: 16px; border-radius: 8px; overflow-x: auto; margin: 0 0 ${spacing.paragraphMargin}px 0; }
     .preview-content pre code { background: transparent; padding: 0; white-space: pre-wrap; }
     .preview-content blockquote { border-left: 4px solid ${colors.quoteBorder}; padding: 12px 16px; margin: 0 0 ${spacing.paragraphMargin}px 0; background: ${colors.codeBg}; border-radius: 0 8px 8px 0; }
@@ -431,7 +452,7 @@ function generateDocxCSS(config) {
     h4, h5, h6 { color: ${colors.title}; font-family: ${fonts.title}; margin: 12px 0 8px 0; font-weight: bold; }
     p { color: ${colors.text}; font-family: ${fonts.text}; font-size: ${sizes.text}pt; line-height: ${spacing.lineHeight}; margin: 0 0 ${spacing.paragraphMargin}px 0; }
     a { color: ${colors.link}; text-decoration: underline; }
-    code { font-family: ${fonts.code}; background: ${colors.codeBg}; padding: 2px 6px; font-size: ${sizes.text - 1}pt; }
+    code { font-family: ${fonts.code}; background: ${colors.codeBg}; padding: 2px 6px; font-size: ${sizes.code || sizes.text - 1}pt; }
     pre { background: ${colors.codeBg}; padding: 16px; margin: 0 0 ${spacing.paragraphMargin}px 0; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: break-word; }
     pre code { background: transparent; padding: 0; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: break-word; display: block; }
     blockquote { border-left: 4px solid ${colors.quoteBorder}; padding: 12px 16px; margin: 0 0 ${spacing.paragraphMargin}px 0; background: ${colors.codeBg}; }
@@ -679,8 +700,9 @@ async function exportAsVectorPDF(element, filename, backgroundColor) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-async function exportAsDocx(htmlContent, config, filename, noWrapTableHeader) {
-  const docxCSS = generateDocxCSS(config);
+async function exportAsDocx(htmlContent, config, filename, noWrapTableHeader, compactMode, forceWordBreak) {
+  let docxCSS = generateDocxCSS(config);
+  if (compactMode) docxCSS = compactSpacingCSS(docxCSS);
   
   let processedHTML = htmlContent;
   
@@ -704,7 +726,7 @@ async function exportAsDocx(htmlContent, config, filename, noWrapTableHeader) {
     ${docxCSS}
   </style>
 </head>
-<body>
+<body${forceWordBreak ? ' style="word-break: break-all;"' : ''}>
   ${processedHTML}
 </body>
 </html>`;

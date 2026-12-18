@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/element-plus/2.10.6/index.css">
     <link rel="stylesheet" href="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/KaTeX/0.16.8/katex.min.css">
     <link rel="stylesheet" href="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/prism/1.29.0/themes/prism.min.css">
-    <link rel="stylesheet" href="static/index.css?v=20261124h">
+    <link rel="stylesheet" href="static/index.css?v=20261218d">
     <style>
         .token.operator {
             background: none !important;
@@ -37,6 +37,11 @@
                         <span class="title">Markdown 转换器</span>
                         <div class="toolbar">
                             <el-checkbox v-model="noWrapTableHeader" size="small">表格头不换行</el-checkbox>
+                            <el-checkbox v-model="forceWordBreak" size="small" title="在 .preview-content 根节点设置 word-break: break-all">强制断行</el-checkbox>
+                            <el-select v-model="densityMode" size="small" style="width: 84px;">
+                                <el-option label="标准" value="normal"></el-option>
+                                <el-option label="紧凑" value="compact"></el-option>
+                            </el-select>
                             <el-button size="small" @click="openHistoryDialog">
                                 <el-icon><Clock /></el-icon>
                                 历史记录
@@ -277,10 +282,10 @@
     <script src="https://mirrors.sustech.edu.cn/cdnjs/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompdf.js@latest/dist/dompdf.min.js"></script>
     <script src="static/lib/html-docx.min.js?v=20261124h"></script>
-    <script src="static/typeset-themes.js?v=20261124h"></script>
+    <script src="static/typeset-themes.js?v=20261218i"></script>
     <script src="static/tpl.js?v=20261124h"></script>
     <script src="static/katex-css.js?v=20261125t"></script>
-    <script src="static/utils.js?v=20261218a"></script>
-    <script src="static/index.js?v=20261218a"></script>
+    <script src="static/utils.js?v=20261218i"></script>
+    <script src="static/index.js?v=20261218i"></script>
 </body>
 </html>

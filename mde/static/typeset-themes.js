@@ -14,7 +14,7 @@
       "accent": "#2b2b2b",
       "tags": ["news", "business", "tech"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;padding-bottom:8px;border-bottom:1px solid #e3e3e3;font-size:18px;font-weight:bold;line-height:1.5;color:#222;",
@@ -43,7 +43,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#2b2b2b;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(43,43,43,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -57,7 +57,7 @@
       "accent": "#ef7060",
       "tags": ["life", "event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:17px;font-weight:bold;line-height:1.5;text-align:center;",
@@ -86,7 +86,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#ef7060;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(239,112,96,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -102,7 +102,7 @@
       "accent": "#12a182",
       "tags": ["tutorial", "tech"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;padding-bottom:8px;border-bottom:1px dashed rgba(18,161,130,0.4);font-size:18px;font-weight:bold;line-height:1.5;color:#0e7c64;",
@@ -131,7 +131,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#12a182;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(18,161,130,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -147,7 +147,7 @@
       "accent": "#1f7a5c",
       "tags": ["business", "news"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;padding:2px 0 2px 12px;border-left:5px solid #1f7a5c;font-size:18px;font-weight:bold;line-height:1.5;color:#1f7a5c;",
@@ -176,7 +176,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#1f7a5c;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(31,122,92,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -191,7 +191,7 @@
       "accent": "#2f855a",
       "tags": ["emotion"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3d4a42;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:20px 16px;border-radius:12px;background:#f5faf6;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3d4a42;letter-spacing:0.5px;text-align:justify;padding:20px 16px;border-radius:12px;background:#f5faf6;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:18px;font-weight:bold;line-height:1.5;color:#2f855a;text-align:center;",
@@ -220,7 +220,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#2f855a;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(47,133,90,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -235,7 +235,7 @@
       "accent": "#2f6fde",
       "tags": ["tech", "tutorial"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#2f6fde;text-align:center;",
         "h2": "margin:2em 0 1.1em;border-bottom:2px solid #2f6fde;font-size:17px;font-weight:bold;line-height:1.5;",
@@ -264,7 +264,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#2f6fde;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(47,111,222,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -279,7 +279,7 @@
       "accent": "#0b6bcb",
       "tags": ["tech", "business"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:17px;font-weight:bold;line-height:1.5;",
@@ -308,7 +308,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#0b6bcb;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(11,107,203,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -323,7 +323,7 @@
       "accent": "#7c4dff",
       "tags": ["event", "emotion"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#5b2fd6;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:17px;font-weight:bold;line-height:1.5;text-align:center;",
@@ -352,7 +352,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#7c4dff;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(124,77,255,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -368,7 +368,7 @@
       "accent": "#d9466f",
       "tags": ["emotion", "event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#d9466f;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:18px;font-weight:bold;line-height:1.5;color:#d9466f;text-align:center;",
@@ -397,7 +397,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#d9466f;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(217,70,111,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -413,7 +413,7 @@
       "accent": "#e5739a",
       "tags": ["emotion", "event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#5a4a50;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:20px 16px;border-radius:12px;background:#fff5f8;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#5a4a50;letter-spacing:0.5px;text-align:justify;padding:20px 16px;border-radius:12px;background:#fff5f8;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:17px;font-weight:bold;line-height:1.5;color:#e5739a;text-align:center;",
@@ -442,7 +442,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#e5739a;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(229,115,154,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -458,7 +458,7 @@
       "accent": "#d4a106",
       "tags": ["tutorial"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:18px;font-weight:bold;line-height:1.5;color:#222;",
@@ -487,7 +487,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#d4a106;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(212,161,6,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -503,7 +503,7 @@
       "accent": "#e8590c",
       "tags": ["tutorial", "life"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.85;color:#4a4036;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:20px 16px;border-radius:6px;background:#fffdf6;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.85;color:#4a4036;letter-spacing:0.5px;text-align:justify;padding:20px 16px;border-radius:6px;background:#fffdf6;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;font-size:17px;font-weight:bold;line-height:1.5;color:#5c3d00;",
@@ -532,7 +532,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#e8590c;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(232,89,12,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -548,7 +548,7 @@
       "accent": "#6f4e37",
       "tags": ["life", "culture"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#4b3f36;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#4b3f36;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.1em;padding-bottom:8px;border-bottom:1px dashed #c9b29b;font-size:18px;font-weight:bold;line-height:1.5;color:#6f4e37;",
@@ -577,7 +577,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#6f4e37;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(111,78,55,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -592,7 +592,7 @@
       "accent": "#8b5a2b",
       "tags": ["culture", "emotion"],
       "styles": {
-        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:16px;line-height:1.9;color:#3a3a3a;letter-spacing:1px;word-break:break-word;text-align:justify;padding:20px 16px;border-radius:6px;background:#fbf7ef;",
+        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:16px;line-height:1.9;color:#3a3a3a;letter-spacing:1px;text-align:justify;padding:20px 16px;border-radius:6px;background:#fbf7ef;",
         "p": "margin:1em 0;text-indent:2em;",
         "h1": "margin:1.2em 0 1.2em;font-size:23px;font-weight:bold;line-height:1.5;color:#5a3a1c;text-align:center;letter-spacing:2px;",
         "h2": "margin:2em 0 1.2em;font-size:19px;font-weight:bold;line-height:1.5;color:#5a3a1c;text-align:center;",
@@ -621,7 +621,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#8b5a2b;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(139,90,43,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -636,7 +636,7 @@
       "accent": "#b8860b",
       "tags": ["business", "event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.85;color:#333;letter-spacing:0.8px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.85;color:#333;letter-spacing:0.8px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#111;text-align:center;letter-spacing:3px;",
         "h2": "margin:2em 0 1.1em;font-size:18px;font-weight:bold;line-height:1.5;color:#111;text-align:center;letter-spacing:2px;",
@@ -665,7 +665,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#b8860b;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(184,134,11,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -681,7 +681,7 @@
       "accent": "#111111",
       "tags": ["news", "culture"],
       "styles": {
-        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:16px;line-height:1.85;color:#222;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:16px;line-height:1.85;color:#222;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.2em;padding:10px 0;border-top:3px double #111;border-bottom:3px double #111;font-size:24px;font-weight:bold;line-height:1.4;color:#111;text-align:center;",
         "h2": "margin:2em 0 1em;padding-bottom:4px;border-bottom:2px solid #111;font-size:19px;font-weight:bold;line-height:1.5;color:#111;",
@@ -710,7 +710,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#111111;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(17,17,17,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -724,7 +724,7 @@
       "accent": "#4a6fa5",
       "tags": ["tutorial", "life"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:22px 16px;background-color:#fff;background-image:linear-gradient(rgba(74,111,165,0.09) 1px,transparent 1px),linear-gradient(90deg,rgba(74,111,165,0.09) 1px,transparent 1px);background-size:18px 18px;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:22px 16px;background-color:#fff;background-image:linear-gradient(rgba(74,111,165,0.09) 1px,transparent 1px),linear-gradient(90deg,rgba(74,111,165,0.09) 1px,transparent 1px);background-size:18px 18px;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.2em;font-size:17px;font-weight:bold;line-height:1.5;color:#2f4b75;text-align:center;",
@@ -753,7 +753,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#4a6fa5;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed #8fa6c8;border-radius:4px;background:#fff;color:#8a97ab;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -769,7 +769,7 @@
       "accent": "#a33b32",
       "tags": ["emotion", "life"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:0.9em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1em;font-size:16px;font-weight:bold;line-height:1.5;color:#8b2f28;text-align:center;letter-spacing:2px;",
@@ -798,7 +798,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#a33b32;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.2em 0;padding:22px 12px;border:1px dashed #e0a59d;border-radius:4px;background:#fff;color:#b08a85;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -818,7 +818,7 @@
       "accent": "#d9381e",
       "tags": ["event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:20px 16px;background:#fffaf1;color:#a8502a;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:20px 16px;background:#fffaf1;color:#a8502a;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#c92a1a;text-align:center;letter-spacing:3px;",
         "h2": "margin:2.2em 0 1.2em;font-size:16px;font-weight:bold;line-height:1.5;text-align:center;",
@@ -847,7 +847,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#d9381e;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed #e9b949;background:#fff;color:#c08a5a;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -864,7 +864,7 @@
       "accent": "#4ade80",
       "tags": ["tech"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:22px 16px;border-radius:10px;background:#1e1f24;color:#d4d4d8;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:22px 16px;border-radius:10px;background:#1e1f24;color:#d4d4d8;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.2em;font-family:Menlo,Monaco,Consolas,\"Courier New\",monospace;font-size:20px;font-weight:bold;line-height:1.5;color:#fafafa;text-align:left;letter-spacing:0;",
         "h2": "margin:2em 0 1em;font-family:Menlo,Monaco,Consolas,\"Courier New\",monospace;font-size:16px;font-weight:bold;line-height:1.5;color:#4ade80;letter-spacing:0;",
@@ -893,7 +893,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#4ade80;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed #4ade80;border-radius:6px;background:#26272e;color:#9ca3af;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -912,7 +912,7 @@
       "accent": "#0969da",
       "tags": ["tech", "tutorial"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;color:#1f2328;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;color:#1f2328;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1em;padding-bottom:8px;border-bottom:1px solid #d8dee4;font-size:22px;font-weight:bold;line-height:1.4;color:#1f2328;",
         "h2": "margin:1.8em 0 1em;padding-bottom:6px;border-bottom:1px solid #d8dee4;font-size:18px;font-weight:bold;line-height:1.5;color:#1f2328;",
@@ -941,7 +941,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#0969da;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(9,105,218,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -957,7 +957,7 @@
       "accent": "#e63946",
       "tags": ["news", "business", "culture"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.2em;font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:24px;font-weight:bold;line-height:1.4;color:#1d3557;letter-spacing:1px;",
         "h2": "margin:2.2em 0 1em;font-size:20px;font-weight:bold;line-height:1.4;color:#1d3557;",
@@ -986,7 +986,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#e63946;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(230,57,70,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1003,7 +1003,7 @@
       "accent": "#ff5a36",
       "tags": ["life", "event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:20px 16px;background:#fffbea;color:#222;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:20px 16px;background:#fffbea;color:#222;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.2em;font-size:23px;font-weight:900;line-height:1.4;color:#111;text-align:center;",
         "h2": "margin:2em 0 1.2em;font-size:17px;font-weight:900;line-height:1.5;color:#111;",
@@ -1032,7 +1032,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#ff5a36;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:2px dashed #111;background:#fff;color:#666;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1050,7 +1050,7 @@
       "accent": "#0891b2",
       "tags": ["tutorial", "news", "business"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:0.8em 0 0.8em;font-size:17px;font-weight:bold;line-height:1.5;color:#0e7490;",
@@ -1079,7 +1079,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#0891b2;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(8,145,178,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1100,7 +1100,7 @@
       "accent": "#b91c1c",
       "tags": ["culture", "event"],
       "styles": {
-        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:20px 16px;background:#faf6ee;color:#3d3528;letter-spacing:1px;",
+        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:20px 16px;background:#faf6ee;color:#3d3528;letter-spacing:1px;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.2em;font-size:23px;font-weight:bold;line-height:1.5;color:#2b2419;text-align:center;letter-spacing:4px;",
         "h2": "margin:2em 0 1em;font-size:18px;font-weight:bold;line-height:1.5;color:#2b2419;letter-spacing:2px;",
@@ -1129,7 +1129,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#b91c1c;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(185,28,28,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1147,7 +1147,7 @@
       "accent": "#8a8f98",
       "tags": ["emotion", "culture"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;line-height:2.1;color:#555;letter-spacing:1px;text-align:left;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;line-height:2.1;color:#555;letter-spacing:1px;text-align:left;",
         "p": "margin:1.5em 0;",
         "h1": "margin:1.2em 0 1.6em;font-size:21px;font-weight:normal;line-height:1.6;color:#222;text-align:center;letter-spacing:4px;",
         "h2": "margin:2.6em 0 1.6em;font-size:16px;font-weight:normal;line-height:1.6;color:#222;text-align:center;letter-spacing:3px;",
@@ -1176,7 +1176,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#8a8f98;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:2em 0;padding:22px 12px;border:1px dashed #ccc;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1192,7 +1192,7 @@
       "accent": "#f472b6",
       "tags": ["tech", "event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:22px 16px;border-radius:10px;background:#15112b;color:#d6d3f0;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:22px 16px;border-radius:10px;background:#15112b;color:#d6d3f0;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#fff;text-align:center;text-shadow:0 0 8px #f472b6;",
         "h2": "margin:2.2em 0 1.2em;font-size:17px;font-weight:bold;line-height:1.5;color:#fff;text-align:center;",
@@ -1221,7 +1221,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#f472b6;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed #a78bfa;border-radius:6px;background:#1d1838;color:#a5a1c9;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1237,7 +1237,7 @@
       "accent": "#b5562f",
       "tags": ["life", "culture"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:22px 16px;border-radius:6px;background:#f3e6cf;color:#4a3b2a;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:22px 16px;border-radius:6px;background:#f3e6cf;color:#4a3b2a;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2.2em 0 1.2em;font-size:16px;font-weight:bold;line-height:1.5;text-align:center;",
@@ -1266,7 +1266,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#b5562f;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed #b5562f;border-radius:4px;background:#fbf5ea;color:#9b8466;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1283,7 +1283,7 @@
       "accent": "#1e3a8a",
       "tags": ["business", "news"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;color:#334155;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;color:#334155;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#1e3a8a;",
         "h2": "margin:2em 0 1em;font-size:16px;font-weight:bold;line-height:1.5;color:#fff;",
@@ -1312,7 +1312,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#1e3a8a;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(30,58,138,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1329,7 +1329,7 @@
       "accent": "#07c160",
       "tags": ["emotion", "life"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:18px 14px;border-radius:8px;background:#ededed;color:#222;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:18px 14px;border-radius:8px;background:#ededed;color:#222;",
         "p": "margin:1em 0;",
         "h1": "margin:0.6em 0 1.2em;font-size:20px;font-weight:bold;line-height:1.5;color:#111;text-align:center;",
         "h2": "margin:1.8em 0 1em;font-size:15px;font-weight:normal;line-height:1.6;color:#111;",
@@ -1358,7 +1358,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#07c160;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed #b2b2b2;border-radius:6px;background:#fff;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1374,7 +1374,7 @@
       "accent": "#2f3e46",
       "tags": ["culture", "emotion"],
       "styles": {
-        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:22px 16px;background:#f8f8f5;color:#3a3f42;letter-spacing:1px;",
+        "wrapper": "font-family:Georgia,\"Songti SC\",\"STSong\",\"SimSun\",serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:22px 16px;background:#f8f8f5;color:#3a3f42;letter-spacing:1px;",
         "p": "margin:1em 0;",
         "h1": "margin:1em 0 1.4em;font-size:23px;font-weight:bold;line-height:1.5;color:#1f2a30;text-align:center;letter-spacing:6px;",
         "h2": "margin:2.4em 0 1.2em;font-size:19px;font-weight:bold;line-height:1.5;color:#1f2a30;text-align:center;letter-spacing:3px;",
@@ -1403,7 +1403,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#2f3e46;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(47,62,70,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1420,7 +1420,7 @@
       "accent": "#7d9a83",
       "tags": ["life", "emotion"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:22px 18px;border-radius:16px;background:#f7f4ee;color:#4f4a43;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:22px 18px;border-radius:16px;background:#f7f4ee;color:#4f4a43;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2.2em 0 1em;font-size:18px;font-weight:bold;line-height:1.5;color:#3f3a33;",
@@ -1449,7 +1449,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#7d9a83;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed #b7c4b8;border-radius:14px;background:#fff;color:#9a9285;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1466,7 +1466,7 @@
       "accent": "#ff5c9d",
       "tags": ["life", "event"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1.2em;font-size:16px;font-weight:bold;line-height:1.5;text-align:center;",
@@ -1495,7 +1495,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#ff5c9d;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(255,92,157,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1513,7 +1513,7 @@
       "accent": "#f97316",
       "tags": ["news", "tutorial"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;padding:12px 10px;border-radius:8px;background:#f2f3f5;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;padding:12px 10px;border-radius:8px;background:#f2f3f5;",
         "p": "margin:1em 0;",
         "h1": "margin:0.6em 0 0.8em;padding:0 6px;font-size:21px;font-weight:bold;line-height:1.5;color:#222;",
         "h2": "margin:0.8em 0 0.6em;padding-bottom:10px;border-bottom:1px solid #f0f0f0;font-size:17px;font-weight:bold;line-height:1.5;color:#222;",
@@ -1542,7 +1542,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#f97316;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.2em 0;padding:22px 12px;border:1px dashed #fdba74;border-radius:8px;background:#f7f8fa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1561,7 +1561,7 @@
       "accent": "#16a34a",
       "tags": ["tutorial"],
       "styles": {
-        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;word-break:break-word;text-align:justify;",
+        "wrapper": "font-family:-apple-system,BlinkMacSystemFont,\"Helvetica Neue\",\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.8;color:#3f3f3f;letter-spacing:0.5px;text-align:justify;",
         "p": "margin:1em 0;",
         "h1": "margin:1.2em 0 1.2em;font-size:22px;font-weight:bold;line-height:1.5;color:#222;text-align:center;",
         "h2": "margin:2em 0 1em;font-size:17px;font-weight:bold;line-height:1.5;color:#14532d;",
@@ -1590,7 +1590,7 @@
         "fnRef": "margin:0 1px;font-size:75%;line-height:0;vertical-align:super;color:#16a34a;",
         "footnotes": "margin:2.4em 0 1em;padding-top:1em;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.7;color:#888;",
         "fnTitle": "margin:0 0 0.6em;font-weight:bold;",
-        "fnItem": "margin:0.3em 0;word-break:break-all;",
+        "fnItem": "margin:0.3em 0;",
         "imgSlot": "margin:1.4em 0;padding:22px 12px;border:1px dashed rgba(22,163,74,0.6);border-radius:6px;background:#fafafa;color:#999;font-size:13px;line-height:1.6;text-align:center;"
       },
       "decor": {
@@ -1633,7 +1633,7 @@
   };
 
   const cleanPre = css => String(css || '').replace(/box-shadow:[^;]+;?/g, '');
-  const cleanPreCode = css => cleanPre(css).replace(/white-space:[^;]+;?/g, '') + 'white-space:pre-wrap;word-break:break-word;';
+  const cleanPreCode = css => cleanPre(css).replace(/white-space:[^;]+;?/g, '') + 'white-space:pre-wrap;';
 
   function generateTypesetThemeCSS(theme) {
     const rules = [];
@@ -1835,8 +1835,71 @@
     };
   }
 
+  const COMPACT_MIN_FONT_PT = 9;
+  const COMPACT_MIN_BODY_FONT_PT = 11;
+  const COMPACT_BODY_KEYS = new Set(['wrapper', 'p', 'blockquoteP', 'table', 'td', 'code', 'preCode']);
+
+  function compactFontSize(value, isBody) {
+    const m = String(value || '').match(/^(-?\d+(?:\.\d+)?)(pt|px|em|rem|%)?$/);
+    if (!m) return value;
+    const num = parseFloat(m[1]);
+    const unit = m[2] || '';
+    if (unit === 'pt') {
+      return Math.max(isBody ? COMPACT_MIN_BODY_FONT_PT : COMPACT_MIN_FONT_PT, num - 2) + 'pt';
+    }
+    if (unit === 'px') {
+      const minPx = (isBody ? COMPACT_MIN_BODY_FONT_PT : COMPACT_MIN_FONT_PT) * 4 / 3;
+      return +(Math.max(minPx, num - 8 / 3).toFixed(2)) + 'px';
+    }
+    if (unit === 'em' || unit === 'rem' || unit === '%') {
+      if (isBody) return COMPACT_MIN_BODY_FONT_PT + 'pt';
+      return +(num * 0.85).toFixed(2) + unit;
+    }
+    return value;
+  }
+
+  function compactSpacingValue(value) {
+    return String(value || '').replace(/(-?\d+(?:\.\d+)?)(px|pt|em|rem|%)/g, (all, num, unit) => {
+      return +(parseFloat(num) * 0.75).toFixed(2) + unit;
+    });
+  }
+
+  function compactCssText(css, isBody) {
+    return String(css || '').replace(/(^|[;{"])\s*(font-size|line-height|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?)\s*:\s*([^;"]+)/gi,
+      (all, sep, prop, value) => {
+        if (prop.toLowerCase() === 'font-size') return sep + prop + ':' + compactFontSize(value.trim(), isBody);
+        if (prop.toLowerCase() === 'line-height') return sep + prop + ':1.5';
+        return sep + prop + ':' + compactSpacingValue(value);
+      });
+  }
+
+  function compactDecorValue(value) {
+    if (typeof value === 'string') return compactCssText(value, false);
+    if (typeof value === 'function') return (...args) => compactCssText(value(...args), false);
+    if (value && typeof value === 'object') {
+      const out = {};
+      Object.keys(value).forEach(k => { out[k] = compactDecorValue(value[k]); });
+      return out;
+    }
+    return value;
+  }
+
+  function compactTheme(theme) {
+    if (!theme) return theme;
+    const styles = {};
+    Object.keys(theme.styles || {}).forEach(key => {
+      const value = theme.styles[key];
+      styles[key] = typeof value === 'string' ? compactCssText(value, COMPACT_BODY_KEYS.has(key)) : value;
+    });
+    return Object.assign({}, theme, {
+      styles: styles,
+      decor: compactDecorValue(theme.decor)
+    });
+  }
+
   window.typesetThemes = typesetThemes;
   window.generateTypesetThemeCSS = generateTypesetThemeCSS;
   window.applyTypesetDecor = applyTypesetDecor;
   window.themeToConfig = themeToConfig;
+  window.compactTheme = compactTheme;
 })();
