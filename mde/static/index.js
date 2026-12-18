@@ -1,6 +1,7 @@
 const HISTORY_STORAGE_KEY = 'md-converter-history';
 const TEMPLATE_CONFIG_STORAGE_KEY = 'md-converter-template-config';
 const LAST_TEMPLATE_ID_STORAGE_KEY = 'md-converter-last-template-id';
+const TABLE_HEADER_NOWRAP_STORAGE_KEY = 'md-converter-table-header-nowrap';
 const MAX_HISTORY_DEFAULT = 15;
 
 function loadHistoryFromStorage() {
@@ -121,6 +122,7 @@ const app = Vue.createApp({
         { value: "'Menlo', 'Consolas', monospace", label: 'Menlo' }
       ],
       leftWidth: parseFloat(localStorage.getItem('panel-width')) || 50,
+      noWrapTableHeader: localStorage.getItem(TABLE_HEADER_NOWRAP_STORAGE_KEY) !== 'false',
       themeKey: 0
     };
   },
@@ -136,6 +138,9 @@ const app = Vue.createApp({
         return this.currentTemplate.config;
       }
       return this.editConfig;
+    },
+    effectiveTemplateCSS() {
+      return this.templateCSS + (this.noWrapTableHeader ? '\n.preview-content th { white-space: nowrap; }' : '');
     }
   },
   watch: {
@@ -145,12 +150,15 @@ const app = Vue.createApp({
       },
       immediate: true
     },
-    templateCSS: {
+    effectiveTemplateCSS: {
       handler(css) {
         updateDynamicStyle(css);
         this.applyPreviewPaperBackground();
       },
       immediate: true
+    },
+    noWrapTableHeader(value) {
+      localStorage.setItem(TABLE_HEADER_NOWRAP_STORAGE_KEY, String(value));
     },
     renderedHTML() {
       this.$nextTick(() => this.applyThemeDecor());
@@ -385,7 +393,7 @@ const app = Vue.createApp({
       const previewEl = document.querySelector('.preview-content');
       if (previewEl) {
         const filename = extractFilename(this.markdownText) + '.html';
-        exportAsHTML(this.getPreviewHTML(), this.templateCSS, filename);
+        exportAsHTML(this.getPreviewHTML(), this.effectiveTemplateCSS, filename);
         this.saveToHistory();
         ElementPlus.ElMessage.success('HTML 文件已下载');
       }
@@ -434,14 +442,14 @@ const app = Vue.createApp({
     },
     handlePrintPDF() {
       this.saveToHistory();
-      printPreviewContent(this.templateCSS);
+      printPreviewContent(this.effectiveTemplateCSS);
     },
     async handleExportWord() {
       ElementPlus.ElMessage.info('正在生成 Word 文档...');
       try {
         const config = this.currentTemplate ? this.currentTemplate.config : this.editConfig;
         const filename = extractFilename(this.markdownText) + '.docx';
-        await exportAsDocx(this.getPreviewHTML(), config, filename);
+        await exportAsDocx(this.getPreviewHTML(), config, filename, this.noWrapTableHeader);
         this.saveToHistory();
         ElementPlus.ElMessage.success('Word 文件已下载');
       } catch (e) {

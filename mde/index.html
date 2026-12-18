@@ -36,6 +36,7 @@
                     <div class="panel-header">
                         <span class="title">Markdown 转换器</span>
                         <div class="toolbar">
+                            <el-checkbox v-model="noWrapTableHeader" size="small">表格头不换行</el-checkbox>
                             <el-button size="small" @click="openHistoryDialog">
                                 <el-icon><Clock /></el-icon>
                                 历史记录
@@ -279,7 +280,7 @@
     <script src="static/typeset-themes.js?v=20261124h"></script>
     <script src="static/tpl.js?v=20261124h"></script>
     <script src="static/katex-css.js?v=20261125t"></script>
-    <script src="static/utils.js?v=20261125u"></script>
-    <script src="static/index.js?v=20261125u"></script>
+    <script src="static/utils.js?v=20261218a"></script>
+    <script src="static/index.js?v=20261218a"></script>
 </body>
 </html>

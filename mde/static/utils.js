@@ -129,7 +129,7 @@ function renderMath(html) {
   return html;
 }
 
-function preprocessHTMLForDocx(html, config) {
+function preprocessHTMLForDocx(html, config, noWrapTableHeader) {
   const { colors } = config;
   const tempDiv = document.createElement('div');
   tempDiv.innerHTML = html;
@@ -240,6 +240,7 @@ function preprocessHTMLForDocx(html, config) {
     th.style.removeProperty('background');
     th.style.backgroundColor = solid;
     th.setAttribute('bgcolor', solid);
+    if (noWrapTableHeader) th.style.whiteSpace = 'nowrap';
   });
   
   return tempDiv.innerHTML;
@@ -678,7 +679,7 @@ async function exportAsVectorPDF(element, filename, backgroundColor) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-async function exportAsDocx(htmlContent, config, filename) {
+async function exportAsDocx(htmlContent, config, filename, noWrapTableHeader) {
   const docxCSS = generateDocxCSS(config);
   
   let processedHTML = htmlContent;
@@ -691,7 +692,7 @@ async function exportAsDocx(htmlContent, config, filename) {
   //   processedHTML = highlightCodeForExport(processedHTML, config);
   // } else {
   // }
-  processedHTML = preprocessHTMLForDocx(processedHTML, config);
+  processedHTML = preprocessHTMLForDocx(processedHTML, config, noWrapTableHeader);
   
   const fullHTML = `<!DOCTYPE html>
 <html lang="zh-CN">
