@@ -928,13 +928,14 @@ async function exportAsImage(element, filename, isJpeg, backgroundColor) {
     props.forEach(p => { old[p] = el.style[p]; });
     restore.push(() => props.forEach(p => { el.style[p] = old[p]; }));
   };
-  saveStyle(element, ['display', 'width', 'maxWidth', 'height', 'maxHeight', 'overflow']);
+  saveStyle(element, ['display', 'width', 'maxWidth', 'height', 'maxHeight', 'overflow', 'padding']);
   element.style.display = 'block';
   element.style.width = width + 'px';
   element.style.maxWidth = 'none';
   element.style.height = 'auto';
   element.style.maxHeight = 'none';
   element.style.overflow = 'visible';
+  element.style.padding = '16px';
 
   try {
     const height = element.scrollHeight || element.offsetHeight;
