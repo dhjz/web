@@ -36,7 +36,7 @@
       const ch = str[i];
       if (quote) {
         if (ch === quote) quote = '';
-        else if (ch === '\\' && quote === '"' && i + 1 < str.length) cur += str[++i];
+        else if (ch === '\\' && quote === '"' && (str[i + 1] === '"' || str[i + 1] === '\\')) cur += str[++i];
         else cur += ch;
       } else if (ch === '"' || ch === "'") {
         quote = ch;
@@ -66,8 +66,10 @@
   const baseFromAnyPath = (p) => String(p || '').split(/[\\/]/).pop() || '';
 
   const QUICK_VIDEO_MAP = [
-    { match: '2G 黄金版 · MKV', label: '2G 黄金 MKV' },
-    { match: '2G 黄金版 · MP4', label: '2G 黄金 MP4' },
+    { match: '2G 黄金版 · MKV（原音轨 copy）', label: '2G 黄金 MKV' },
+    { match: '2G 黄金版 · MP4（原音轨 copy）', label: '2G 黄金 MP4' },
+    { match: '2G 黄金版 · MKV + AAC 128k', label: '2G 黄金 MKV+AAC' },
+    { match: '2G 黄金版 · MP4 + AAC 128k', label: '2G 黄金 MP4+AAC' },
     { match: 'H.265 10-bit 压缩', label: 'H.265 10bit 省空间' },
     { match: 'H.265 均衡版', label: 'H.265 均衡' },
     { match: '4K / 2K 转 1080p', label: '4K→1080p' },
@@ -1031,8 +1033,9 @@
 
       const buildLocalOutPath = (inpPath, outTag, outExt, useTs) => {
         const dir = dirOf(inpPath);
-        const base = baseNameOf(inpPath);
-        const srcExt = extOf(inpPath) || 'mkv';
+        const fileName = baseFromAnyPath(inpPath);
+        const base = baseNameOf(fileName);
+        const srcExt = extOf(fileName) || 'mkv';
         const ext = outExt || srcExt;
         const suffix = useTs ? stampNow() : (outTag || 'out');
         return `${dir}${base}_${suffix}.${ext}`;
@@ -1042,7 +1045,7 @@
         const first = isLocal.value ? firstLocalFile.value : null;
         if (first) {
           const inp = first.path;
-          const srcExt = extOf(inp) || 'mkv';
+          const srcExt = extOf(baseFromAnyPath(inp)) || 'mkv';
           const outExt = item.keepExt ? srcExt : (item.outExt || srcExt);
           const out = localOutPath.value || buildLocalOutPath(inp, item.outTag, outExt, csUseTimestamp.value);
           return item.build(quoteWin(inp), quoteWin(out));
@@ -1068,16 +1071,12 @@
 
       const fillCsCmd = (item) => {
         const full = renderCsCmd(item);
-        const rawBody = full.replace(/^ffmpeg\s+/i, '');
+        const body = full.replace(/^ffmpeg\s+/i, '');
         if (isLocal.value) {
-          const first = firstLocalFile.value;
-          const srcExt = first ? (extOf(first.path) || 'mkv') : 'mkv';
-          const outExt = item.keepExt ? srcExt : (item.outExt || srcExt);
-          const smart = applySmartAudio(rawBody, outExt, first);
-          localCmd.value = smart.cmd;
-          toast(smart.note ? `已填入「${item.title}」· ${smart.note}` : `已填入命令：${item.title}`, 'ok', smart.note ? 4500 : 2800);
+          localCmd.value = body;
+          toast(`已填入命令：${item.title}`, 'ok');
         } else {
-          rawArgs.value = rawBody;
+          rawArgs.value = body;
           toast('已填入本地命令模板（如需直跑请先切换到本地模式）', 'info', 3600);
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1125,79 +1124,17 @@
         return [...pickFromCs(QUICK_VIDEO_MAP), ...QUICK_VIDEO_EXTRA.map((x) => ({ label: x.label, item: x }))];
       });
 
-      // 检测原片主音轨是否为大体积/无损音轨（TrueHD/DTS/PCM/FLAC/ALAC/高码率>=640k）
-      const checkHeavyAudio = (item) => {
-        if (!item || !item.probe) return { hasAudio: false, heavy: false, desc: '' };
-        const tracks = (item.probe.audioTracks && item.probe.audioTracks.length)
-          ? item.probe.audioTracks
-          : (item.probe.audio ? [item.probe.audio] : []);
-        if (!tracks.length) return { hasAudio: false, heavy: false, desc: '' };
-        const hit = tracks.find((tr) => {
-          const codec = String(tr.codec || '').toLowerCase();
-          const bps = parseBitrateBps(tr.bitrate);
-          return /truehd|dts|pcm|flac|alac|mlp|ape|wavpack/.test(codec) || bps >= 640_000;
-        });
-        if (hit) {
-          const label = [hit.codec, hit.bitrate].filter(Boolean).join(' ');
-          return { hasAudio: true, heavy: true, desc: label || '无损/高码率' };
-        }
-        const first = tracks[0];
-        return {
-          hasAudio: true,
-          heavy: false,
-          desc: [first.codec, first.bitrate].filter(Boolean).join(' '),
-        };
-      };
-
-      // 智能音轨策略：仅作用于视频重编码命令，不碰无损 copy/提取/剪辑命令
-      const applySmartAudio = (cmdBody, outExt, probeItem) => {
-        if (!probeItem || !probeItem.probe) return { cmd: cmdBody, note: '' };
-        const isVideoEncode = /-c:v\s+(?!copy\b)\S+/i.test(cmdBody);
-        if (!isVideoEncode) return { cmd: cmdBody, note: '' };
-        const info = checkHeavyAudio(probeItem);
-        if (!info.hasAudio) return { cmd: cmdBody, note: '' };
-
-        const isMp4 = String(outExt || '').toLowerCase() === 'mp4';
-        const targetAudio = isMp4 ? '-c:a aac -b:a 128k -ac 2' : '-c:a libopus -b:a 128k -ac 2';
-        const targetLabel = isMp4 ? 'AAC 128k' : 'Opus 128k';
-
-        if (info.heavy) {
-          if (/-c:a\s+copy\b/i.test(cmdBody)) {
-            return {
-              cmd: cmdBody.replace(/-c:a\s+copy\b/i, targetAudio),
-              note: `检测到 ${info.desc}，已自动压缩音轨为 ${targetLabel}`,
-            };
-          }
-          return { cmd: cmdBody, note: `检测到 ${info.desc}，音轨已设为 ${targetLabel}` };
-        }
-        // 原音轨本身已较小（如 128~192k AAC/AC3/Opus），对于 2G 模板自动改为 copy 避免二次损耗
-        if (/-c:a\s+(libopus|aac)\s+-b:a\s+128k\s+-ac\s+2/i.test(cmdBody)) {
-          const codec = String((probeItem.probe.audio && probeItem.probe.audio.codec) || '').toLowerCase();
-          const mp4Safe = /aac|mp3|ac3|eac3/.test(codec);
-          const mkvSafe = /aac|mp3|ac3|eac3|opus|vorbis/.test(codec);
-          if ((isMp4 && mp4Safe) || (!isMp4 && mkvSafe)) {
-            return {
-              cmd: cmdBody.replace(/-c:a\s+(libopus|aac)\s+-b:a\s+128k\s+-ac\s+2/i, '-c:a copy'),
-              note: `原音轨 ${info.desc || codec} 体积较小，已自动改为 -c:a copy 避免重编码损耗`,
-            };
-          }
-        }
-        return { cmd: cmdBody, note: '' };
-      };
-
       const applyQuickChip = (chip) => {
         const item = chip.item;
         const first = firstLocalFile.value;
         if (!first) return;
         const inp = first.path;
-        const srcExt = extOf(inp) || 'mkv';
+        const srcExt = extOf(baseFromAnyPath(inp)) || 'mkv';
         const outExt = item.keepExt ? srcExt : (item.outExt || srcExt);
         const out = item.noOut ? '' : (localOutPath.value || buildLocalOutPath(inp, item.outTag, outExt, csUseTimestamp.value));
         const full = item.noOut ? item.build(quoteWin(inp)) : item.build(quoteWin(inp), quoteWin(out));
-        const rawBody = full.replace(/^ffmpeg\s+/i, '');
-        const smart = item.noOut ? { cmd: rawBody, note: '' } : applySmartAudio(rawBody, outExt, first);
-        localCmd.value = smart.cmd;
-        toast(smart.note ? `已应用「${chip.label}」· ${smart.note}` : `已应用预设：${chip.label}`, 'ok', smart.note ? 4500 : 2800);
+        localCmd.value = full.replace(/^ffmpeg\s+/i, '');
+        toast(`已应用预设：${chip.label}`, 'ok');
       };
 
       // ===== 音轨与字幕管理（本地模式） =====
@@ -1345,7 +1282,7 @@
         const f = firstLocalFile.value;
         if (!f || !f.probe) return;
         const { mapArgs, dispArgs, keptAudio, keptSub } = buildTrackArgs(f);
-        const srcExt = extOf(f.path) || 'mkv';
+        const srcExt = extOf(baseFromAnyPath(f.path)) || 'mkv';
         const hasSpecialSub = keptSub.some((tr) => /pgs|dvd_subtitle|vobsub|ass|ssa/i.test(String(tr.codec || '')));
         const outExt = (srcExt === 'mp4' && hasSpecialSub) ? 'mkv' : srcExt;
         const out = localOutPath.value || buildLocalOutPath(f.path, 'tracks', outExt, csUseTimestamp.value);
@@ -1383,7 +1320,7 @@
         }
 
         const outPath = cleaned.pop();
-        const outExt = extOf(outPath).toLowerCase();
+        const outExt = extOf(baseFromAnyPath(outPath)).toLowerCase();
         const extraSub = (keptSub.length > 0 && !hasCs && outExt !== 'mp4') ? ['-c:s', 'copy'] : [];
         const hasSpecialSub = keptSub.some((tr) => /pgs|dvd_subtitle|vobsub|ass|ssa/i.test(String(tr.codec || '')));
         if (keptSub.length > 0 && outExt === 'mp4' && hasSpecialSub) {
@@ -1396,6 +1333,78 @@
         localCmd.value = merged.map(quoteArgIfNeeded).join(' ');
       };
 
+      const formatEta = (sec) => {
+        if (!isFinite(sec) || sec <= 0) return '';
+        const s = Math.round(sec);
+        if (s < 60) return `${s}秒`;
+        const m = Math.floor(s / 60);
+        const rs = s % 60;
+        if (m < 60) return rs ? `${m}分${rs}秒` : `${m}分`;
+        const h = Math.floor(m / 60);
+        const rm = m % 60;
+        return rm ? `${h}小时${rm}分` : `${h}小时`;
+      };
+
+      const activeOutDur = computed(() => {
+        const item = isLocal.value ? firstLocalFile.value : selectedFiles.value[0];
+        const total = (item && item.probe && item.probe.durationSec) || 0;
+        if (!total) return 0;
+        const raw = isLocal.value ? localCmd.value : rawArgs.value;
+        const args = splitShellArgs(raw || '');
+        let ss = 0; let t = 0; let to = 0;
+        for (let i = 0; i < args.length; i++) {
+          const a = args[i];
+          const nx = i + 1 < args.length ? args[i + 1] : '';
+          if (a === '-ss') { ss = parseTimeSec(nx); i++; }
+          else if (a === '-t') { t = parseTimeSec(nx); i++; }
+          else if (a === '-to') { to = parseTimeSec(nx); i++; }
+        }
+        let dur = total - ss;
+        if (to > ss) dur = Math.min(dur, to - ss);
+        if (t > 0) dur = Math.min(dur, t);
+        return dur > 0.1 ? dur : total;
+      });
+
+      const progressInfo = computed(() => {
+        const line = progressLine.value;
+        const total = activeOutDur.value;
+        if (!line || !total) return null;
+        const tm = /time=\s*([0-9:.]+)/i.exec(line);
+        if (!tm) return null;
+        const cur = parseTimeSec(tm[1]);
+        if (!isFinite(cur) || cur <= 0) return null;
+        const pct = Math.min(100, Math.max(0, (cur / total) * 100));
+        const sp = /speed=\s*([\d.]+)x/i.exec(line);
+        const speed = sp ? parseFloat(sp[1]) : 0;
+        const remain = Math.max(0, total - cur);
+        const etaSec = speed > 0.001 ? remain / speed : 0;
+
+        // 顺便用已写入 size= 按时间比例实时外推最终体积
+        let estSizeText = '';
+        const sm = /size=\s*([\d.]+)\s*(KiB|kB|MiB|MB|GiB|GB|B)/i.exec(line);
+        if (sm && cur >= 5) {
+          const v = parseFloat(sm[1]);
+          const u = sm[2].toLowerCase();
+          const bytes = u === 'gib' ? v * 1024 ** 3
+            : u === 'gb' ? v * 1e9
+            : u === 'mib' ? v * 1024 ** 2
+            : u === 'mb' ? v * 1e6
+            : u === 'kib' ? v * 1024
+            : u === 'kb' ? v * 1000
+            : v;
+          if (bytes > 0) estSizeText = formatBytes(Math.round(bytes * (total / cur)));
+        }
+
+        return {
+          pct,
+          pctText: `${pct.toFixed(1)}%`,
+          curText: formatDuration(cur),
+          totalText: formatDuration(total),
+          etaText: etaSec > 0 ? formatEta(etaSec) : '',
+          estSizeText,
+        };
+      });
+
       const logText = computed(() => logs.value.join('\n'));
       const isBusy = computed(() => (isLocal.value ? localRunning.value : queueState.running));
 
@@ -1406,7 +1415,7 @@
         trackState, localAudioTracks, localSubTracks, trackLabel,
         extractSingleAudio, extractSingleSub, buildTrackRemuxOnly, mergeTracksIntoCmd,
         pickLocalFiles, pickLocalSave, moveLocalFile, removeLocalFile, clearLocalFiles,
-        activeCmdText, logs, logText, progressLine, localResult, revealResult, copyResultPath, useLocalResultAsInput, outputs, previewItem, lastExit, lastKilled,
+        activeCmdText, logs, logText, progressLine, progressInfo, localResult, revealResult, copyResultPath, useLocalResultAsInput, outputs, previewItem, lastExit, lastKilled,
         WASM_TEMPLATES, detectedOutputs, queueState, localRunning, isBusy,
         sizeEst, sampling, sampleEstimate, runSampleEstimate,
         addFiles, moveFile, removeFile, clearFiles, applyWasmTemplate, run, cancelLocal, useAsInput,
@@ -1566,7 +1575,19 @@
                   exitCode: {{ lastExit }}
                 </span>
               </div>
-              <div v-if="progressLine" class="mp-progress-line">{{ progressLine }}</div>
+              <div v-if="progressLine" class="mp-progress-line">
+                <template v-if="progressInfo">
+                  <div class="mp-prog-top">
+                    <span><b>{{ progressInfo.pctText }}</b> · {{ progressInfo.curText }} / {{ progressInfo.totalText }}</span>
+                    <span class="mp-prog-extra">
+                      <span v-if="progressInfo.etaText">剩余约 <b>{{ progressInfo.etaText }}</b></span>
+                      <span v-if="progressInfo.estSizeText">预计 ≈ <b>{{ progressInfo.estSizeText }}</b></span>
+                    </span>
+                  </div>
+                  <div class="mp-prog-track"><div class="mp-prog-bar" :style="{ width: progressInfo.pct + '%' }"></div></div>
+                </template>
+                <div class="mp-prog-raw">{{ progressLine }}</div>
+              </div>
               <div v-if="isLocal && localResult" class="mp-result-box">
                 <div class="mp-result-hd">
                   <span>✅ 转换完成：<strong>{{ localResult.name }}</strong></span>
