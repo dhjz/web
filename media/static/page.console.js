@@ -1200,6 +1200,202 @@
         toast(smart.note ? `已应用「${chip.label}」· ${smart.note}` : `已应用预设：${chip.label}`, 'ok', smart.note ? 4500 : 2800);
       };
 
+      // ===== 音轨与字幕管理（本地模式） =====
+      const trackState = reactive({
+        filePath: '',
+        audioKeep: {},
+        audioDefault: -1,
+        subKeep: {},
+        subDefault: -1,
+      });
+
+      const localAudioTracks = computed(() => {
+        const p = firstLocalFile.value && firstLocalFile.value.probe;
+        return (p && Array.isArray(p.audioTracks)) ? p.audioTracks : [];
+      });
+      const localSubTracks = computed(() => {
+        const p = firstLocalFile.value && firstLocalFile.value.probe;
+        return (p && Array.isArray(p.subtitleTracks)) ? p.subtitleTracks : [];
+      });
+
+      const syncTrackState = () => {
+        const f = firstLocalFile.value;
+        const path = f ? f.path : '';
+        if (!f || !f.probe) {
+          trackState.filePath = path;
+          trackState.audioKeep = {};
+          trackState.audioDefault = -1;
+          trackState.subKeep = {};
+          trackState.subDefault = -1;
+          return;
+        }
+        const aTracks = f.probe.audioTracks || [];
+        const sTracks = f.probe.subtitleTracks || [];
+        const ak = {};
+        let aDef = -1;
+        aTracks.forEach((tr) => {
+          ak[tr.idx] = true;
+          if (tr.isDefault && aDef < 0) aDef = tr.idx;
+        });
+        if (aDef < 0 && aTracks.length) aDef = aTracks[0].idx;
+
+        const sk = {};
+        let sDef = -1;
+        sTracks.forEach((tr) => {
+          sk[tr.idx] = true;
+          if (tr.isDefault && sDef < 0) sDef = tr.idx;
+        });
+
+        trackState.filePath = path;
+        trackState.audioKeep = ak;
+        trackState.audioDefault = aDef;
+        trackState.subKeep = sk;
+        trackState.subDefault = sDef;
+      };
+
+      watch(
+        () => {
+          const f = firstLocalFile.value;
+          return f ? `${f.path}::${f.probe ? (f.probe.audioTracks.length + ':' + f.probe.subtitleTracks.length) : 'none'}` : '';
+        },
+        syncTrackState,
+        { immediate: true }
+      );
+
+      const audioExtForCodec = (codec) => {
+        const c = String(codec || '').toLowerCase();
+        if (c.includes('aac')) return 'm4a';
+        if (c.includes('eac3')) return 'eac3';
+        if (c.includes('ac3')) return 'ac3';
+        if (c.includes('dts')) return 'dts';
+        if (c.includes('truehd')) return 'thd';
+        if (c.includes('opus')) return 'opus';
+        if (c.includes('vorbis')) return 'ogg';
+        if (c.includes('flac')) return 'flac';
+        if (c.includes('mp3')) return 'mp3';
+        if (c.startsWith('pcm_')) return 'wav';
+        return 'mka';
+      };
+
+      const subExportSpec = (codec) => {
+        const c = String(codec || '').toLowerCase();
+        if (c.includes('subrip') || c === 'srt') return { ext: 'srt', cArg: 'srt' };
+        if (c.includes('ass')) return { ext: 'ass', cArg: 'copy' };
+        if (c.includes('ssa')) return { ext: 'ssa', cArg: 'copy' };
+        if (c.includes('webvtt') || c === 'vtt') return { ext: 'vtt', cArg: 'copy' };
+        if (c.includes('pgs')) return { ext: 'sup', cArg: 'copy' };
+        if (c.includes('dvd_subtitle') || c.includes('vobsub')) return { ext: 'mkv', cArg: 'copy' };
+        return { ext: 'mks', cArg: 'copy' };
+      };
+
+      const trackLabel = (tr, kind) => {
+        const parts = [`#${tr.idx}`];
+        if (tr.lang && tr.lang !== 'und') parts.push(tr.lang);
+        if (tr.codec) parts.push(tr.codec);
+        if (kind === 'audio') {
+          if (tr.channelLayout) parts.push(tr.channelLayout);
+          if (tr.bitrate) parts.push(tr.bitrate);
+        }
+        if (tr.title) parts.push(tr.title);
+        return parts.join(' · ');
+      };
+
+      const extractSingleAudio = (tr) => {
+        const f = firstLocalFile.value;
+        if (!f) return;
+        const ext = audioExtForCodec(tr.codec);
+        const lang = sanitizeName(tr.lang || 'und');
+        const out = buildLocalOutPath(f.path, `a${tr.idx}_${lang}`, ext, csUseTimestamp.value);
+        localCmd.value = `-hide_banner -y -i ${quoteWin(f.path)} -map 0:a:${tr.idx} -vn -c:a copy ${quoteWin(out)}`;
+        toast(`已生成音轨 #${tr.idx} 提取命令（.${ext}）`, 'ok');
+      };
+
+      const extractSingleSub = (tr) => {
+        const f = firstLocalFile.value;
+        if (!f) return;
+        const spec = subExportSpec(tr.codec);
+        const lang = sanitizeName(tr.lang || 'und');
+        const out = buildLocalOutPath(f.path, `s${tr.idx}_${lang}`, spec.ext, csUseTimestamp.value);
+        localCmd.value = `-hide_banner -y -i ${quoteWin(f.path)} -map 0:s:${tr.idx} -c:s ${spec.cArg} ${quoteWin(out)}`;
+        toast(`已生成字幕 #${tr.idx} 提取命令（.${spec.ext}）`, 'ok');
+      };
+
+      const buildTrackArgs = (f) => {
+        const mapArgs = [];
+        const dispArgs = [];
+        const hasVideo = !!(f.probe && f.probe.video);
+        if (hasVideo) mapArgs.push('-map', '0:v:0');
+
+        const keptAudio = localAudioTracks.value.filter((tr) => trackState.audioKeep[tr.idx]);
+        keptAudio.forEach((tr, outIdx) => {
+          mapArgs.push('-map', `0:a:${tr.idx}`);
+          dispArgs.push(`-disposition:a:${outIdx}`, tr.idx === trackState.audioDefault ? 'default' : '0');
+        });
+
+        const keptSub = localSubTracks.value.filter((tr) => trackState.subKeep[tr.idx]);
+        keptSub.forEach((tr, outIdx) => {
+          mapArgs.push('-map', `0:s:${tr.idx}`);
+          dispArgs.push(`-disposition:s:${outIdx}`, tr.idx === trackState.subDefault ? 'default' : '0');
+        });
+
+        return { mapArgs, dispArgs, keptAudio, keptSub };
+      };
+
+      const buildTrackRemuxOnly = () => {
+        const f = firstLocalFile.value;
+        if (!f || !f.probe) return;
+        const { mapArgs, dispArgs, keptAudio, keptSub } = buildTrackArgs(f);
+        const srcExt = extOf(f.path) || 'mkv';
+        const hasSpecialSub = keptSub.some((tr) => /pgs|dvd_subtitle|vobsub|ass|ssa/i.test(String(tr.codec || '')));
+        const outExt = (srcExt === 'mp4' && hasSpecialSub) ? 'mkv' : srcExt;
+        const out = localOutPath.value || buildLocalOutPath(f.path, 'tracks', outExt, csUseTimestamp.value);
+        const parts = ['-hide_banner', '-i', quoteWin(f.path), ...mapArgs, '-c', 'copy', ...dispArgs, quoteWin(out)];
+        localCmd.value = parts.join(' ');
+        toast(`已生成无损改轨命令（保留 ${keptAudio.length} 音轨 / ${keptSub.length} 字幕）`, 'ok');
+      };
+
+      const mergeTracksIntoCmd = () => {
+        const f = firstLocalFile.value;
+        if (!f || !f.probe) return;
+        const raw = localCmd.value.trim();
+        if (!raw) return buildTrackRemuxOnly();
+
+        let args = splitShellArgs(raw);
+        if (args.length && /^(ffmpeg|ffprobe)(\.exe)?$/i.test(args[0])) args = args.slice(1);
+        const lastVal = args[args.length - 1] || '';
+        const prevVal = args.length >= 2 ? args[args.length - 2] : '';
+        const hasRealOut = args.length >= 2 && !lastVal.startsWith('-') && lastVal !== '-' && prevVal !== '-i' && prevVal !== '-f';
+        if (!hasRealOut) return buildTrackRemuxOnly();
+
+        const { mapArgs, dispArgs, keptAudio, keptSub } = buildTrackArgs(f);
+
+        // 移除旧的 -map 与 -disposition* 参数
+        const cleaned = [];
+        let hasCs = false;
+        for (let i = 0; i < args.length; i++) {
+          const a = args[i];
+          if (a === '-map' || a === '-disposition' || a.startsWith('-disposition:')) {
+            i++;
+            continue;
+          }
+          if (a === '-c:s' || a === '-scodec' || a === '-codec:s' || a === '-c') hasCs = true;
+          cleaned.push(a);
+        }
+
+        const outPath = cleaned.pop();
+        const outExt = extOf(outPath).toLowerCase();
+        const extraSub = (keptSub.length > 0 && !hasCs && outExt !== 'mp4') ? ['-c:s', 'copy'] : [];
+        const hasSpecialSub = keptSub.some((tr) => /pgs|dvd_subtitle|vobsub|ass|ssa/i.test(String(tr.codec || '')));
+        if (keptSub.length > 0 && outExt === 'mp4' && hasSpecialSub) {
+          toast('MP4 不支持拷贝 PGS/ASS 字幕，建议改为 .mkv 或点「提取」单独导出', 'warn', 4800);
+        } else {
+          toast(`已合并到当前命令（保留 ${keptAudio.length} 音轨 / ${keptSub.length} 字幕）`, 'ok');
+        }
+
+        const merged = [...cleaned, ...mapArgs, ...extraSub, ...dispArgs, outPath];
+        localCmd.value = merged.map(quoteArgIfNeeded).join(' ');
+      };
+
       const logText = computed(() => logs.value.join('\n'));
       const isBusy = computed(() => (isLocal.value ? localRunning.value : queueState.running));
 
@@ -1207,6 +1403,8 @@
         localBridge, bridgeUrlInput, isLocal, doProbeBridge, toggleMode,
         files, selectedFiles, localFiles, selectedLocalFiles, firstLocalFile, localOutPath,
         localFileKind, localQuickChips, applyQuickChip,
+        trackState, localAudioTracks, localSubTracks, trackLabel,
+        extractSingleAudio, extractSingleSub, buildTrackRemuxOnly, mergeTracksIntoCmd,
         pickLocalFiles, pickLocalSave, moveLocalFile, removeLocalFile, clearLocalFiles,
         activeCmdText, logs, logText, progressLine, localResult, revealResult, copyResultPath, useLocalResultAsInput, outputs, previewItem, lastExit, lastKilled,
         WASM_TEMPLATES, detectedOutputs, queueState, localRunning, isBusy,
@@ -1276,12 +1474,59 @@
                       <span v-if="it.probe.durationSec">{{ formatDuration(it.probe.durationSec) }}</span>
                       <span v-if="it.probe.video">{{ it.probe.video.codec }} {{ it.probe.video.width }}×{{ it.probe.video.height }}</span>
                       <span v-if="it.probe.audioTracks && it.probe.audioTracks.length">{{ it.probe.audioTracks.length }} 音轨</span>
+                      <span v-if="it.probe.subtitleTracks && it.probe.subtitleTracks.length">{{ it.probe.subtitleTracks.length }} 字幕</span>
                     </template>
                   </div>
                 </div>
               </div>
               <div v-else class="mp-hint" style="margin-top:10px;">
                 直接读取硬盘真实路径（零拷贝），支持几十 GB 原盘与显卡硬编。
+              </div>
+
+              <!-- 音轨与字幕管理（支持提取 / 切换默认 / 合并进当前命令） -->
+              <div v-if="firstLocalFile && (localAudioTracks.length || localSubTracks.length)" class="mp-quick-box">
+                <div class="mp-quick-hd">🎚️ 音轨与字幕</div>
+
+                <template v-if="localAudioTracks.length">
+                  <div class="mp-track-sub-hd">
+                    <span class="mp-track-grp">音轨（{{ localAudioTracks.length }}）</span>
+                    <span class="mp-track-grp">勾选保留 · 单选默认</span>
+                  </div>
+                  <div class="mp-track-box">
+                    <div v-for="tr in localAudioTracks" :key="'a' + tr.idx" class="mp-track-row" :class="{ 'is-drop': !trackState.audioKeep[tr.idx] }">
+                      <input type="checkbox" v-model="trackState.audioKeep[tr.idx]" />
+                      <span class="mp-track-main" :title="tr.raw">{{ trackLabel(tr, 'audio') }}</span>
+                      <label class="mp-track-def" :title="'设为输出默认音轨'">
+                        <input type="radio" name="cli-a-def" :value="tr.idx" v-model="trackState.audioDefault" :disabled="!trackState.audioKeep[tr.idx]" />
+                        默认
+                      </label>
+                      <button type="button" class="btn-link" @click="extractSingleAudio(tr)">提取</button>
+                    </div>
+                  </div>
+                </template>
+
+                <template v-if="localSubTracks.length">
+                  <div class="mp-track-sub-hd">
+                    <span class="mp-track-grp">字幕（{{ localSubTracks.length }}）</span>
+                    <button v-if="trackState.subDefault >= 0" type="button" class="btn-link" @click="trackState.subDefault = -1">不设默认</button>
+                  </div>
+                  <div class="mp-track-box">
+                    <div v-for="tr in localSubTracks" :key="'s' + tr.idx" class="mp-track-row" :class="{ 'is-drop': !trackState.subKeep[tr.idx] }">
+                      <input type="checkbox" v-model="trackState.subKeep[tr.idx]" />
+                      <span class="mp-track-main" :title="tr.raw">{{ trackLabel(tr, 'sub') }}</span>
+                      <label class="mp-track-def" :title="'设为输出默认字幕'">
+                        <input type="radio" name="cli-s-def" :value="tr.idx" v-model="trackState.subDefault" :disabled="!trackState.subKeep[tr.idx]" />
+                        默认
+                      </label>
+                      <button type="button" class="btn-link" @click="extractSingleSub(tr)">提取</button>
+                    </div>
+                  </div>
+                </template>
+
+                <div class="mp-track-actions">
+                  <button type="button" class="btn btn-sm btn-primary" @click="mergeTracksIntoCmd">合并到当前命令</button>
+                  <button type="button" class="btn btn-sm" @click="buildTrackRemuxOnly">仅改轨(无损)</button>
+                </div>
               </div>
               <div v-if="firstLocalFile && localQuickChips.length" class="mp-quick-box">
                 <div class="mp-quick-hd">
