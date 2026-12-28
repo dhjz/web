@@ -1392,30 +1392,44 @@
         const hasVideo = !!(f.probe && f.probe.video);
         if (hasVideo) mapArgs.push('-map', '0:v:0');
 
-        const keptAudio = localAudioTracks.value.filter((tr) => trackState.audioKeep[tr.idx]);
-        keptAudio.forEach((tr, outIdx) => {
-          mapArgs.push('-map', `0:a:${tr.idx}`);
-          dispArgs.push(`-disposition:a:${outIdx}`, tr.idx === trackState.audioDefault ? 'default' : '0');
-        });
+        const keptAudioRaw = localAudioTracks.value.filter((tr) => trackState.audioKeep[tr.idx]);
+        // 把默认音轨排到第 1 位（输出为 a:0），兼容所有忽略 default 标志、只播第 1 轨的播放器
+        const keptAudio = [
+          ...keptAudioRaw.filter((tr) => tr.idx === trackState.audioDefault),
+          ...keptAudioRaw.filter((tr) => tr.idx !== trackState.audioDefault),
+        ];
+        if (keptAudio.length) {
+          keptAudio.forEach((tr) => mapArgs.push('-map', `0:a:${tr.idx}`));
+          dispArgs.push('-disposition:a', '0');
+          if (keptAudio[0].idx === trackState.audioDefault) {
+            dispArgs.push('-disposition:a:0', 'default');
+          }
+        }
 
         const extList = includeExt ? selectedExtSubs.value : [];
         const extDefActive = extList.some((s) => s.path === extSubDefaultPath.value);
-
         const keptSub = localSubTracks.value.filter((tr) => trackState.subKeep[tr.idx]);
-        let subOutIdx = 0;
-        keptSub.forEach((tr) => {
-          mapArgs.push('-map', `0:s:${tr.idx}`);
-          const isDef = !extDefActive && tr.idx === trackState.subDefault;
-          dispArgs.push(`-disposition:s:${subOutIdx}`, isDef ? 'default' : '0');
-          subOutIdx++;
-        });
 
+        // 统一整理字幕输出顺序：把默认字幕（内嵌或外部）排到第 1 位（输出为 s:0）
+        const subItems = [];
+        keptSub.forEach((tr) => {
+          subItems.push({ mapSpec: `0:s:${tr.idx}`, isDef: !extDefActive && tr.idx === trackState.subDefault });
+        });
         extList.forEach((sub, i) => {
           extInputs.push('-i', sub.path);
-          mapArgs.push('-map', `${i + 1}:0`);
-          dispArgs.push(`-disposition:s:${subOutIdx}`, sub.path === extSubDefaultPath.value ? 'default' : '0');
-          subOutIdx++;
+          subItems.push({ mapSpec: `${i + 1}:0`, isDef: sub.path === extSubDefaultPath.value });
         });
+        const orderedSubs = [
+          ...subItems.filter((x) => x.isDef),
+          ...subItems.filter((x) => !x.isDef),
+        ];
+        if (orderedSubs.length) {
+          orderedSubs.forEach((x) => mapArgs.push('-map', x.mapSpec));
+          dispArgs.push('-disposition:s', '0');
+          if (orderedSubs[0].isDef) {
+            dispArgs.push('-disposition:s:0', 'default');
+          }
+        }
 
         return { extInputs, mapArgs, dispArgs, keptAudio, keptSub, extList };
       };
