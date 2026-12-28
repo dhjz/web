@@ -351,6 +351,7 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
   font-weight: 500;
 }
 .tag.ok { background: var(--ok-bg); color: var(--ok); }
+.tag.info { background: var(--accent-bg); color: var(--accent); }
 .tag.warn { background: var(--warn-bg); color: var(--warn); }
 
 /* ===== 表单排布 ===== */
@@ -764,6 +765,51 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 }
 .mp-toast.is-ok { border-left-color: var(--ok); }
 .mp-toast.is-warn { border-left-color: var(--warn); }
+
+/* ===== 多音轨/字幕默认轨管理面板 ===== */
+.mp-track-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.mp-track-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  font-size: 12px;
+}
+.mp-track-row.is-drop {
+  opacity: 0.55;
+}
+.mp-track-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-track-def {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mp-track-def input { margin: 0; }
+.mp-track-sub-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
 
 /* ===== 响应式（只作用于 screen） ===== */
 @media screen and (max-width: 1240px) {

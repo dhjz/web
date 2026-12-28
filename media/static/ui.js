@@ -192,12 +192,37 @@
     name: 'MpCmdbar',
     props: {
       args: { type: Array, default: () => [] },
+      inputs: { type: Array, default: () => [] }, // 仅用于预览/复制时将虚拟路径映射为真实文件名，不影响实际执行
     },
     setup(props) {
+      const stampNow = () => {
+        const d = new Date();
+        const p = (n) => (n < 10 ? '0' + n : '' + n);
+        return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+      };
+      const displayArg = (raw, stamp) => {
+        const s = String(raw);
+        if (s === '/input/input.bin' && props.inputs && props.inputs[0]) {
+          return { text: String(props.inputs[0]), quote: true };
+        }
+        const mIn = /^\/input\/f(\d+)\.bin$/.exec(s);
+        if (mIn) {
+          const idx = parseInt(mIn[1], 10) - 1;
+          if (props.inputs && props.inputs[idx]) return { text: String(props.inputs[idx]), quote: true };
+        }
+        if (s.startsWith('/output/')) {
+          const fname = s.slice('/output/'.length);
+          const dot = fname.lastIndexOf('.');
+          const outName = dot > 0 ? `${fname.slice(0, dot)}_${stamp}${fname.slice(dot)}` : `${fname}_${stamp}`;
+          return { text: outName, quote: true };
+        }
+        return { text: s, quote: false };
+      };
       const cmdText = computed(() => {
+        const stamp = stampNow();
         const parts = (props.args || []).map((a) => {
-          const s = String(a);
-          return /[\s"'[\];|&<>]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
+          const { text: s, quote } = displayArg(a, stamp);
+          return (quote || /[\s"'[\];|&<>()^%!]/.test(s)) ? `"${s.replace(/"/g, '\\"')}"` : s;
         });
         return 'ffmpeg ' + parts.join(' ');
       });
@@ -355,9 +380,9 @@
               <div class="mp-out-name" :title="out.downloadName">{{ out.downloadName }}</div>
               <div class="mp-out-tags">
                 <span class="tag">{{ formatBytes(out.size) }}</span>
-                <span v-if="out.duration > 0" class="tag">{{ formatTime(out.duration) }}</span>
+                <span v-if="out.duration > 0" class="tag info" title="媒体时长">{{ formatTime(out.duration) }}</span>
                 <span v-if="out.width > 0" class="tag">{{ out.width }}×{{ out.height }}</span>
-                <span v-if="out.elapsedMs" class="tag ok">{{ (out.elapsedMs / 1000).toFixed(2) }}s</span>
+                <span v-if="out.elapsedMs" class="tag ok" title="处理耗时">{{ (out.elapsedMs / 1000).toFixed(2) }}s</span>
                 <span v-if="out.savedPath" class="tag ok" :title="out.savedPath">✓ 已存目录</span>
                 <span v-if="out.unplayable" class="tag warn">浏览器放不出来</span>
                 <span class="tag muted">{{ out.createdAt }}</span>

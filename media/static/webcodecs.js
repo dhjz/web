@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { runOnce, buildAtempoChain, pushLog } = window.MpCore;
+  const { runOnce, buildAtempoChain, pushLog, MISSING_FILTERS, extractErrorLine, estimateVideoBitrate } = window.MpCore;
 
   const isSupported = () => (
     typeof VideoDecoder === 'function'
@@ -97,21 +97,29 @@
     const candidates = area > 1920 * 1080
       ? ['avc1.640033', 'avc1.640032', 'avc1.64002A', 'avc1.4D4033', 'avc1.42E02A']
       : ['avc1.640028', 'avc1.640029', 'avc1.64002A', 'avc1.640033', 'avc1.4D4028', 'avc1.4D402A', 'avc1.4D4033', 'avc1.42E01F', 'avc1.42E02A'];
-    for (const codec of candidates) {
-      const cfg = {
-        codec,
-        width,
-        height,
-        bitrate: Math.max(150_000, Math.round(bitrate)),
-        framerate,
-        avc: { format: 'annexb' },
-        hardwareAcceleration: 'prefer-hardware',
-        latencyMode: 'realtime',
-      };
-      try {
-        const res = await VideoEncoder.isConfigSupported(cfg);
-        if (res && res.supported) return res.config || cfg;
-      } catch (e) {}
+    // 优先尝试 quality + VBR 模式（静止录屏压缩率高、不虚胖），不支持时逐级回退
+    const modeAttempts = [
+      { latencyMode: 'quality', bitrateMode: 'variable' },
+      { latencyMode: 'quality' },
+      { latencyMode: 'realtime' },
+    ];
+    for (const modeOpt of modeAttempts) {
+      for (const codec of candidates) {
+        const cfg = {
+          codec,
+          width,
+          height,
+          bitrate: Math.max(150_000, Math.round(bitrate)),
+          framerate,
+          avc: { format: 'annexb' },
+          hardwareAcceleration: 'prefer-hardware',
+          ...modeOpt,
+        };
+        try {
+          const res = await VideoEncoder.isConfigSupported(cfg);
+          if (res && res.supported) return res.config || cfg;
+        } catch (e) {}
+      }
     }
     return null;
   };
@@ -178,18 +186,37 @@
     return { cropX, cropY, cropW, cropH, rot, drawW: even(rw), drawH: even(rh), outW, outH };
   };
 
-  /** 计算目标码率（bps） */
-  const computeBitrate = (outW, outH, form, outSpanSec) => {
+  /** 计算目标码率（bps），支持「保持原画质(match)」并对 CRF 模式按源码率封顶防虚胖 */
+  const computeBitrate = (outW, outH, form, outSpanSec, item) => {
     if (form.rateMode === 'size' && form.targetMB > 0) {
       const dur = outSpanSec || 30;
       const totalKbps = Math.max(150, Math.floor((form.targetMB * 8192) / dur));
       const aKbps = form.aMode === 'mute' ? 0 : (parseInt(form.aBitrate, 10) || 128);
       return Math.max(120, totalKbps - aKbps) * 1000;
     }
+    const vInfo = item && item.probe && item.probe.video;
+    const srcBps = estimateVideoBitrate(item);
+    const scaleRatio = (vInfo && vInfo.width > 0 && vInfo.height > 0)
+      ? Math.min(1.5, (outW * outH) / (vInfo.width * vInfo.height))
+      : 1;
+
+    if (form.rateMode === 'match') {
+      if (srcBps > 0) {
+        return Math.max(150_000, Math.round(srcBps * scaleRatio * 1.1));
+      }
+      const pixelRatio = (outW * outH) / (1920 * 1080);
+      return Math.max(200_000, Math.round(2_200_000 * pixelRatio));
+    }
+
     const base1080 = 3_800_000;
     const pixelRatio = (outW * outH) / (1920 * 1080);
     const crfFactor = Math.pow(2, (23 - Number(form.crf || 23)) / 6);
-    return Math.max(200_000, Math.round(base1080 * pixelRatio * crfFactor));
+    let target = base1080 * pixelRatio * crfFactor;
+    if (srcBps > 0) {
+      // 防止低码率录屏/课件视频被硬编拉到 3.8Mbps 虚胖
+      target = Math.min(target, srcBps * scaleRatio * 1.25 * Math.min(2, crfFactor));
+    }
+    return Math.max(150_000, Math.round(target));
   };
 
   const H264_CONTAINERS = new Set(['mp4', 'mov', 'mkv', 'avi', 'flv', 'ts']);
@@ -197,6 +224,7 @@
   /** 判断当前任务是否适合走 WebCodecs H.264 硬编通道 */
   const canAccelerate = (item, form, outExt, extra) => {
     if (!isSupported()) return false;
+    if (form.hwAccel === false) return false;
     if (form.mode !== 'trim' || form.copyStream) return false;
     if (form.vCodec !== 'libx264') return false;
     if (!H264_CONTAINERS.has(String(outExt || '').toLowerCase())) return false;
@@ -224,7 +252,7 @@
     const fadeOutDur = outSpan || (durLimit ? durLimit / speed : 0);
 
     const geom = computeGeometry(vInfo.width, vInfo.height, form);
-    const bitrate = computeBitrate(geom.outW, geom.outH, form, fadeOutDur);
+    const bitrate = computeBitrate(geom.outW, geom.outH, form, fadeOutDur, item);
     const encCfg = await pickEncoderConfig(geom.outW, geom.outH, bitrate, outFps);
     if (!encCfg) throw new Error('当前设备不支持 WebCodecs H.264 硬件编码');
 
@@ -233,7 +261,7 @@
     // 1) ffmpeg.wasm 极速 -c copy 抽裸 H.264 流（< 1s）
     //    -ss 放 -i 前会从 startSec 之前最近关键帧起跳，因此 raw.h264 实际时长 = 预卷 + expectedSpan；
     //    解码后通过帧数差算出 preRoll 并丢弃预卷帧，实现帧级精确裁剪与音画同步。
-    const demuxArgs = ['-hide_banner', '-y'];
+    const demuxArgs = ['-hide_banner', '-y', '-threads', '1'];
     if (startSec > 0) demuxArgs.push('-ss', String(startSec));
     demuxArgs.push('-i', '/input/input.bin');
     if (span > 0) demuxArgs.push('-t', String(span));
@@ -243,7 +271,6 @@
       files: [item.file],
       args: demuxArgs,
       outputs: ['/output/raw.h264'],
-      streamOutputs: !!outputHandle,
       silentLog: true,
       stallMs: 60000,
     });
@@ -468,7 +495,7 @@
 
     // 3) ffmpeg.wasm 极速混流（-c:v copy + 音频处理/混音）
     const muxFiles = [encFile];
-    const muxArgs = ['-hide_banner', '-y', '-r', String(outFps), '-f', 'h264', '-i', '/input/input.bin'];
+    const muxArgs = ['-hide_banner', '-y', '-threads', '1', '-r', String(outFps), '-f', 'h264', '-i', '/input/input.bin'];
     const hasOrigAudio = !!(item.probe && item.probe.audio);
     const needAudio = form.aMode !== 'mute' && (hasOrigAudio || bgmFile);
 
@@ -496,7 +523,7 @@
     if (form.aLoudnorm) afs.push('loudnorm=I=-16:TP=-1.5:LRA=11');
     if (Math.abs(form.aVolume - 1) > 0.01) afs.push(`volume=${Number(form.aVolume).toFixed(2)}`);
     afs.push(...buildAtempoChain(speed));
-    if (form.fadeSec > 0) {
+    if (form.fadeSec > 0 && !MISSING_FILTERS.has('afade')) {
       const f = Number(form.fadeSec);
       afs.push(`afade=t=in:st=0:d=${f}`);
       if (fadeOutDur > f * 2) afs.push(`afade=t=out:st=${(fadeOutDur - f).toFixed(2)}:d=${f}`);
@@ -539,7 +566,8 @@
       stallMs: 90000,
     });
     if (muxRes.exitCode !== 0 || !muxRes.outputs.length) {
-      throw new Error('MP4 混流失败');
+      const detail = extractErrorLine(muxRes.logs);
+      throw new Error('MP4 混流失败' + (detail ? `：${detail}` : ''));
     }
     muxRes.elapsedMs = Math.round(performance.now() - tAll);
     pushLog(`[webcodecs] 硬编完成：${outIndex} 帧，总耗时 ${(muxRes.elapsedMs / 1000).toFixed(2)}s`);

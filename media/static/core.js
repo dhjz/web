@@ -217,7 +217,7 @@
   const AUDIO_TARGETS = [
     { ext: 'mp3', label: 'MP3 (.mp3)', codec: 'libmp3lame', srcCodecs: ['mp3'], lossy: true },
     { ext: 'm4a', label: 'M4A / AAC (.m4a)', codec: 'aac', srcCodecs: ['aac'], lossy: true },
-    { ext: 'wav', label: 'WAV PCM (.wav)', codec: 'pcm_s16le', srcCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le', 'pcm_u8', 'pcm_alaw', 'pcm_mulaw'], lossy: false },
+    { ext: 'wav', label: 'WAV PCM (.wav)', codec: 'pcm_s16le', srcCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_f32le', 'pcm_u8', 'pcm_alaw', 'pcm_mulaw'], lossy: false },
     { ext: 'flac', label: 'FLAC 无损 (.flac)', codec: 'flac', srcCodecs: ['flac'], lossy: false },
     { ext: 'ogg', label: 'OGG Vorbis (.ogg)', codec: 'libvorbis', srcCodecs: ['vorbis', 'opus'], lossy: true },
     { ext: 'opus', label: 'Opus (.opus)', codec: 'libopus', srcCodecs: ['opus'], lossy: true },
@@ -226,6 +226,11 @@
     { ext: 'aiff', label: 'AIFF (.aiff)', codec: 'pcm_s16be', srcCodecs: ['pcm_s16be', 'pcm_s16le'], lossy: false },
     { ext: 'au', label: 'AU (.au)', codec: 'pcm_s16be', srcCodecs: ['pcm_s16be', 'pcm_mulaw'], lossy: false },
   ];
+
+  // 当前 wasm 构建缺失的滤镜与能力表（P2 重编 wasm 后可在此处统一放开）
+  const MISSING_FILTERS = new Set(['eq', 'fade', 'afade', 'colorchannelmixer', 'pan']);
+  const OPUS_SAMPLE_RATES = [8000, 12000, 16000, 24000, 48000];
+  const hasVideoEncoder = (codec) => !['vp8', 'vp9', 'av1', 'libvpx', 'libvpx-vp9'].includes(String(codec || '').toLowerCase());
 
   const IMAGE_TARGETS = [
     { ext: 'png', label: 'PNG 无损', lossless: true, animated: false },
@@ -297,6 +302,30 @@
     return parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseFloat(m[3]);
   };
 
+  // 解析 "448 kb/s" / "1.5 Mb/s" 为 bps，并估算源视频真实码率（用于「保持原画质」与硬编防虚胖）
+  const parseBitrateBps = (str) => {
+    const m = /([\d.]+)\s*(k|m)?b(?:it)?\/s/i.exec(String(str || ''));
+    if (!m) return 0;
+    const val = parseFloat(m[1]);
+    if (!isFinite(val) || val <= 0) return 0;
+    const unit = (m[2] || '').toLowerCase();
+    return Math.round(val * (unit === 'm' ? 1_000_000 : (unit === 'k' ? 1_000 : 1)));
+  };
+
+  const estimateVideoBitrate = (item) => {
+    if (!item || !item.probe) return 0;
+    const p = item.probe;
+    const vBps = p.video && p.video.bitrate ? parseBitrateBps(p.video.bitrate) : 0;
+    if (vBps > 0) return vBps;
+    let totalBps = p.bitrate ? parseBitrateBps(p.bitrate) : 0;
+    if (!totalBps && item.file && item.file.size > 0 && p.durationSec > 0) {
+      totalBps = Math.round((item.file.size * 8) / p.durationSec);
+    }
+    if (!totalBps) return 0;
+    const aBps = (p.audio && p.audio.bitrate) ? parseBitrateBps(p.audio.bitrate) : (p.audio ? 128_000 : 0);
+    return Math.max(120_000, totalBps - aBps);
+  };
+
   const parseProbe = (logs) => {
     const lines = Array.isArray(logs) ? logs : String(logs || '').split(/\r?\n/);
     const info = {
@@ -306,16 +335,24 @@
       bitrate: '',
       video: null,
       audio: null,
+      audioTracks: [],
       subtitles: [],
+      subtitleTracks: [],
     };
+    let inInput = true;
+    let lastStream = null;
     for (const raw of lines) {
       const line = String(raw || '').trim();
       // 兼容含逗号的容器名，如 mov,mp4,m4a,3gp,3g2,mj2 与 matroska,webm
       const mIn = /^(Input|Output) #\d+, (.+?), (?:from|to) '([^']+)':/.exec(line);
-      if (mIn && mIn[1] === 'Input' && !info.format) {
-        info.format = mIn[2];
+      if (mIn) {
+        if (mIn[1] === 'Output') { inInput = false; lastStream = null; continue; }
+        inInput = true;
+        if (!info.format) info.format = mIn[2];
+        lastStream = null;
         continue;
       }
+      if (!inInput) continue;
       const mDur = /^Duration:\s*([0-9:.]+|N\/A)(?:,\s*start:\s*[^,]+)?(?:,\s*bitrate:\s*(.+))?/.exec(line);
       if (mDur && !info.durationSec) {
         if (mDur[1] && mDur[1] !== 'N/A') {
@@ -323,29 +360,35 @@
           info.durationText = mDur[1];
         }
         if (mDur[2]) info.bitrate = mDur[2].trim();
+        lastStream = null;
         continue;
       }
-      // 兼容轨道号与语言标签：Stream #0:0[0x1](und): Video: ...
-      const mVid = /^Stream #\d+:\d+(?:\[[^\]]*\])?(?:\([^)]*\))?: Video:\s*(.+)$/.exec(line);
-      if (mVid && !info.video) {
-        const body = mVid[1];
-        const parts = body.split(',').map((s) => s.trim());
-        const codec = (parts[0] || '').split(/\s+/)[0];
-        let width = 0, height = 0, fps = 0, bitrate = '';
-        for (const p of parts) {
-          const dim = /\b(\d{2,5})x(\d{2,5})\b/.exec(p);
-          if (dim && !width) { width = parseInt(dim[1], 10); height = parseInt(dim[2], 10); }
-          const fm = /([\d.]+)\s*fps/.exec(p);
-          if (fm && !fps) fps = parseFloat(fm[1]);
-          const bm = /(\d+\s*kb\/s)/.exec(p);
-          if (bm && !bitrate) bitrate = bm[1];
+      // 兼容轨道号与语言标签：Stream #0:1[0x1](chi): Audio: ...
+      const mVid = /^Stream #\d+:(\d+)(?:\[[^\]]*\])?(?:\(([^)]*)\))?: Video:\s*(.+)$/.exec(line);
+      if (mVid) {
+        if (!info.video) {
+          const body = mVid[3];
+          const parts = body.split(',').map((s) => s.trim());
+          const codec = (parts[0] || '').split(/\s+/)[0];
+          let width = 0, height = 0, fps = 0, bitrate = '';
+          for (const p of parts) {
+            const dim = /\b(\d{2,5})x(\d{2,5})\b/.exec(p);
+            if (dim && !width) { width = parseInt(dim[1], 10); height = parseInt(dim[2], 10); }
+            const fm = /([\d.]+)\s*fps/.exec(p);
+            if (fm && !fps) fps = parseFloat(fm[1]);
+            const bm = /(\d+\s*kb\/s)/.exec(p);
+            if (bm && !bitrate) bitrate = bm[1];
+          }
+          info.video = { streamIndex: parseInt(mVid[1], 10), lang: mVid[2] || 'und', codec, width, height, fps, bitrate, raw: body };
+          lastStream = info.video;
+        } else {
+          lastStream = null;
         }
-        info.video = { codec, width, height, fps, bitrate, raw: body };
         continue;
       }
-      const mAud = /^Stream #\d+:\d+(?:\[[^\]]*\])?(?:\([^)]*\))?: Audio:\s*(.+)$/.exec(line);
-      if (mAud && !info.audio) {
-        const body = mAud[1];
+      const mAud = /^Stream #\d+:(\d+)(?:\[[^\]]*\])?(?:\(([^)]*)\))?: Audio:\s*(.+)$/.exec(line);
+      if (mAud) {
+        const body = mAud[3];
         const parts = body.split(',').map((s) => s.trim());
         const codec = (parts[0] || '').split(/\s+/)[0];
         let sampleRate = 0, channels = 0, channelLayout = '', bitrate = '';
@@ -354,16 +397,55 @@
           if (hz && !sampleRate) sampleRate = parseInt(hz[1], 10);
           if (/mono/i.test(p)) { channels = 1; channelLayout = 'mono'; }
           else if (/stereo/i.test(p)) { channels = 2; channelLayout = 'stereo'; }
+          else if (/7\.1/i.test(p)) { channels = 8; channelLayout = '7.1'; }
           else if (/5\.1/i.test(p)) { channels = 6; channelLayout = '5.1'; }
           const bm = /(\d+\s*kb\/s)/.exec(p);
           if (bm && !bitrate) bitrate = bm[1];
         }
-        info.audio = { codec, sampleRate, channels, channelLayout, bitrate, raw: body };
+        const track = {
+          idx: info.audioTracks.length,
+          streamIndex: parseInt(mAud[1], 10),
+          lang: mAud[2] || 'und',
+          codec,
+          sampleRate,
+          channels,
+          channelLayout,
+          bitrate,
+          isDefault: /\(default\)/i.test(body),
+          isForced: /\(forced\)/i.test(body),
+          title: '',
+          raw: body,
+        };
+        info.audioTracks.push(track);
+        if (!info.audio) info.audio = track;
+        lastStream = track;
         continue;
       }
-      const mSub = /^Stream #\d+:\d+(?:\[[^\]]*\])?(?:\([^)]*\))?: Subtitle:\s*(.+)$/.exec(line);
+      const mSub = /^Stream #\d+:(\d+)(?:\[[^\]]*\])?(?:\(([^)]*)\))?: Subtitle:\s*(.+)$/.exec(line);
       if (mSub) {
-        info.subtitles.push(mSub[1]);
+        const body = mSub[3];
+        const codec = (body.split(',')[0] || '').trim().split(/\s+/)[0];
+        const track = {
+          idx: info.subtitleTracks.length,
+          streamIndex: parseInt(mSub[1], 10),
+          lang: mSub[2] || 'und',
+          codec,
+          isDefault: /\(default\)/i.test(body),
+          isForced: /\(forced\)/i.test(body),
+          title: '',
+          raw: body,
+        };
+        info.subtitleTracks.push(track);
+        info.subtitles.push(body);
+        lastStream = track;
+        continue;
+      }
+      // 读取当前轨道的 Metadata title（如「国语配音」「简体中文」）
+      if (lastStream) {
+        const mTitle = /^title\s*:\s*(.+)$/i.exec(line);
+        if (mTitle && !lastStream.title) {
+          lastStream.title = mTitle[1].trim();
+        }
       }
     }
     return info;
@@ -389,6 +471,24 @@
     logHistory.push(t);
   };
   const clearLogs = () => { logHistory.splice(0, logHistory.length); };
+
+  // 从 FFmpeg 日志里提取最关键的错误行，便于 Toast 直接显示真实失败原因
+  const extractErrorLine = (logs) => {
+    const arr = Array.isArray(logs) ? logs : String(logs || '').split(/\r?\n/);
+    const errRe = /(filter not found|no such filter|error opening|error initializing|invalid argument|unknown encoder|unknown decoder|nothing was written|matches no streams|conversion failed|not found|failed|cannot|unable|abort|out of memory)/i;
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const s = String(arr[i] || '').trim();
+      if (!s || /^\[(pthread|thread|worker|env|wasm)\]/i.test(s)) continue;
+      if (/^size=\s*0kB/i.test(s) || /^conversion failed!?$/i.test(s)) continue;
+      if (errRe.test(s)) return s.length > 120 ? s.slice(0, 120) + '…' : s;
+    }
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const s = String(arr[i] || '').trim();
+      if (!s || /^\[(pthread|thread|worker|env|wasm)\]/i.test(s)) continue;
+      return s.length > 120 ? s.slice(0, 120) + '…' : s;
+    }
+    return '';
+  };
 
   // 清洗 FFmpeg 日志：去掉线程心跳/wasm诊断、Metadata 键值对、无用提示，并折叠连续进度行
   const filterCleanLogs = (lines) => {
@@ -457,7 +557,42 @@
   let reuseWorker = null;
   let reuseBusy = false;
   let reuseDisabled = false;
+  let compiledWasmModule = null;
+  let cachedWasmMeta = null;
+  let canCloneWasmModule = true;
   let taskSeq = 0;
+
+  const saveWasmCache = (m) => {
+    if (m.module && typeof WebAssembly !== 'undefined' && m.module instanceof WebAssembly.Module) {
+      compiledWasmModule = m.module;
+    }
+    if (m.wasm) {
+      cachedWasmMeta = {
+        plain: m.wasm.plain || 0,
+        wire: m.wasm.wire || 0,
+        gz: !!m.wasm.gz,
+      };
+      engineState.wasmPlain = cachedWasmMeta.plain;
+      engineState.wasmWire = cachedWasmMeta.wire;
+      engineState.wasmGz = cachedWasmMeta.gz;
+    }
+  };
+
+  const postWithWasm = (w, msg, transfer = []) => {
+    if (canCloneWasmModule && compiledWasmModule) {
+      try {
+        w.postMessage({ ...msg, wasmModule: compiledWasmModule, wasmMeta: cachedWasmMeta || undefined }, transfer);
+        return;
+      } catch (e) {
+        if (e && e.name === 'DataCloneError') {
+          canCloneWasmModule = false;
+        } else {
+          throw e;
+        }
+      }
+    }
+    w.postMessage(msg, transfer);
+  };
 
   const terminateThreadsFor = (container) => {
     const map = container ? workerThreads.get(container) : null;
@@ -538,15 +673,17 @@
     const onMsg = (ev) => {
       const m = ev.data || {};
       if (m.__thread) { handleThreadMsg(w, m); return; }
+      if (m.type === 'wasm-module') { saveWasmCache(m); return; }
       if (m.id !== id) return;
       if (m.type === 'pong') {
         w.removeEventListener('message', onMsg);
         engineState.status = 'ready';
         engineState.sab = !!m.sab;
-        if (m.wasm) {
-          engineState.wasmPlain = m.wasm.plain || 0;
-          engineState.wasmWire = m.wasm.wire || 0;
-          engineState.wasmGz = !!m.wasm.gz;
+        saveWasmCache(m);
+        // 模块已缓存在主线程后，释放预热专用 Worker，避免空占 64MB+ wasm 堆
+        if (compiledWasmModule && !reuseBusy && w === reuseWorker) {
+          try { w.terminate(); } catch (e) {}
+          reuseWorker = null;
         }
         resolve(engineState);
       } else if (m.type === 'error') {
@@ -577,7 +714,7 @@
 
   // ===== 5.5 OPFS + PROXYFS 流式输出接收端（零 MEMFS 占用） =====
   const PROXY_HDR_BYTES = 24;
-  const PROXY_CHUNK = 1024 * 1024;
+  const PROXY_CHUNK = 4 * 1024 * 1024;
   const OPFS_TMP_DIR = 'mp-proxy-out';
   let opfsCleanedOnce = false;
 
@@ -645,6 +782,7 @@
     const st = new Int32Array(statusBuf);
     let stopped = false;
     let lastSeq = 0;
+    let lastSinkError = '';
 
     const pumpPromise = (async () => {
       while (!stopped) {
@@ -686,6 +824,8 @@
           }
         } catch (e) {
           errCode = 1;
+          lastSinkError = (e && (e.message || e)) || String(e);
+          pushLog(`[proxyfs] op=${op} 落盘异常：${lastSinkError}`);
         }
         Atomics.store(st, 1, errCode);
         Atomics.store(st, 0, cur);
@@ -829,6 +969,7 @@
       const onMsg = async (ev) => {
         const m = ev.data || {};
         if (m.__thread) { handleThreadMsg(w, m); return; }
+        if (m.type === 'wasm-module') { saveWasmCache(m); return; }
         if (m.id !== id) return;
         resetStall();
         if (m.type === 'log') {
@@ -871,7 +1012,7 @@
       resetStall();
 
       const transfer = canWorkerFS ? [] : prepared.map((p) => p.data);
-      w.postMessage({
+      postWithWasm(w, {
         id,
         type: 'run',
         args,
@@ -894,7 +1035,7 @@
           reuseDisabled = true;
           try { if (reuseWorker) reuseWorker.terminate(); } catch (_) {}
           reuseWorker = null;
-          // 降级：在全新 worker 上跑一次（仍优先走 WORKERFS）
+          // 降级：在全新 worker 上跑一次（仍优先走 WORKERFS，补齐 error / 超时 / 取消保护）
           const freshPrepared = [];
           if (canWorkerFS) {
             for (let i = 0; i < validFiles.length; i++) {
@@ -906,25 +1047,80 @@
               freshPrepared.push({ name: validFiles[i].name || `file_${i + 1}`, data: buf });
             }
           }
-          opts.files = files;
           const w2 = new Worker(WORKER_URL);
           return await new Promise((resolve, reject) => {
             const id = ++taskSeq;
             const logs = [];
             const t0 = performance.now();
-            w2.onmessage = (ev) => {
+            let settled = false;
+            let timer = null;
+            const cleanup2 = () => {
+              if (timer) clearTimeout(timer);
+              w2.removeEventListener('message', onMsg2);
+              w2.removeEventListener('error', onErr2);
+              activeAborts.delete(abort2);
+            };
+            const resetStall2 = () => {
+              if (timer) clearTimeout(timer);
+              if (stallMs > 0) {
+                timer = setTimeout(() => {
+                  if (settled) return;
+                  settled = true;
+                  cleanup2();
+                  try { w2.terminate(); } catch (_) {}
+                  terminateThreadsFor(w2);
+                  reject(new Error(`降级任务超过 ${Math.round(stallMs / 1000)}s 无响应，已中止`));
+                }, stallMs);
+              }
+            };
+            const abort2 = () => {
+              if (settled) return;
+              settled = true;
+              cleanup2();
+              try { w2.terminate(); } catch (_) {}
+              terminateThreadsFor(w2);
+              reject(new Error('用户已取消任务'));
+            };
+            const onErr2 = (errEv) => {
+              if (settled) return;
+              settled = true;
+              cleanup2();
+              try { w2.terminate(); } catch (_) {}
+              terminateThreadsFor(w2);
+              reject(new Error((errEv && errEv.message) || '降级 Worker 运行异常'));
+            };
+            const onMsg2 = (ev) => {
               const m = ev.data || {};
               if (m.__thread) { handleThreadMsg(w2, m); return; }
+              if (m.type === 'wasm-module') { saveWasmCache(m); return; }
               if (m.id !== id) return;
-              if (m.type === 'log') { logs.push(m.text); pushLog(m.text); if (onLog) onLog(m.text); }
-              else if (m.type === 'error') { w2.terminate(); terminateThreadsFor(w2); reject(new Error(m.message)); }
-              else if (m.type === 'done') {
-                w2.terminate(); terminateThreadsFor(w2);
+              resetStall2();
+              if (m.type === 'log') {
+                logs.push(m.text);
+                if (!silentLog) pushLog(m.text);
+                if (onLog) onLog(m.text);
+              } else if (m.type === 'error') {
+                settled = true;
+                cleanup2();
+                try { w2.terminate(); } catch (_) {}
+                terminateThreadsFor(w2);
+                const err = new Error(m.message || 'FFmpeg 执行失败');
+                err.logs = logs;
+                reject(err);
+              } else if (m.type === 'done') {
+                settled = true;
+                cleanup2();
+                try { w2.terminate(); } catch (_) {}
+                terminateThreadsFor(w2);
                 resolve({ exitCode: m.exitCode ?? 0, outputs: m.outputs || [], needFixDuration: [], logs, elapsedMs: Math.round(performance.now() - t0) });
               }
             };
+            w2.addEventListener('message', onMsg2);
+            w2.addEventListener('error', onErr2);
+            activeAborts.add(abort2);
+            resetStall2();
             const xfer = canWorkerFS ? [] : freshPrepared.map((p) => p.data);
-            w2.postMessage({ id, type: 'run', args, files: freshPrepared, useWorkerFS: canWorkerFS, outputs }, xfer);
+            postWithWasm(w2, { id, type: 'run', args, files: freshPrepared, useWorkerFS: canWorkerFS, outputs }, xfer);
           });
         }
         throw e;
@@ -937,31 +1133,82 @@
     if (res.exitCode === 0 && res.needFixDuration && res.needFixDuration.length > 0 && res.outputs.length > 0) {
       pushLog('[fixDuration] 正在重写无损流时长元数据...');
       const fixW = new Worker(WORKER_URL);
-      const fixRes = await new Promise((resolve, reject) => {
-        const fid = ++taskSeq;
-        const outBuffers = res.outputs.map((o) => o.data);
-        fixW.onmessage = (ev) => {
-          const m = ev.data || {};
-          if (m.__thread) { handleThreadMsg(fixW, m); return; }
-          if (m.id !== fid) return;
-          if (m.type === 'log') pushLog(m.text);
-          else if (m.type === 'error') { fixW.terminate(); terminateThreadsFor(fixW); reject(new Error(m.message)); }
-          else if (m.type === 'done') { fixW.terminate(); terminateThreadsFor(fixW); resolve(m); }
-        };
-        fixW.postMessage({
-          id: fid,
-          type: 'run',
-          fixDurationOnly: true,
-          files: [],
-          outputs: res.outputs.map((o) => o.path),
-          outputsData: outBuffers.map((b, idx) => ({ name: 'out_' + idx, data: b })),
-        }, outBuffers);
-      });
-      if (fixRes.outputs && fixRes.outputs.length) {
-        fixRes.outputs.forEach((fo) => {
-          const target = res.outputs.find((o) => o.path === fo.path);
-          if (target) { target.data = fo.data; target.size = fo.size; }
+      try {
+        const fixRes = await new Promise((resolve, reject) => {
+          const fid = ++taskSeq;
+          const outBuffers = res.outputs.map((o) => o.data).filter(Boolean);
+          if (outBuffers.length !== res.outputs.length) {
+            resolve({ outputs: [] });
+            return;
+          }
+          let settled = false;
+          let timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            try { fixW.terminate(); } catch (_) {}
+            terminateThreadsFor(fixW);
+            reject(new Error('FLAC 时长重写超时'));
+          }, Math.max(45000, stallMs));
+          const cleanupFix = () => {
+            clearTimeout(timer);
+            activeAborts.delete(abortFix);
+          };
+          const abortFix = () => {
+            if (settled) return;
+            settled = true;
+            cleanupFix();
+            try { fixW.terminate(); } catch (_) {}
+            terminateThreadsFor(fixW);
+            reject(new Error('用户已取消任务'));
+          };
+          activeAborts.add(abortFix);
+          fixW.onerror = (errEv) => {
+            if (settled) return;
+            settled = true;
+            cleanupFix();
+            try { fixW.terminate(); } catch (_) {}
+            terminateThreadsFor(fixW);
+            reject(new Error((errEv && errEv.message) || 'FLAC 时长重写异常'));
+          };
+          fixW.onmessage = (ev) => {
+            const m = ev.data || {};
+            if (m.__thread) { handleThreadMsg(fixW, m); return; }
+            if (m.type === 'wasm-module') { saveWasmCache(m); return; }
+            if (m.id !== fid) return;
+            if (m.type === 'log') pushLog(m.text);
+            else if (m.type === 'error') {
+              settled = true;
+              cleanupFix();
+              try { fixW.terminate(); } catch (_) {}
+              terminateThreadsFor(fixW);
+              reject(new Error(m.message));
+            } else if (m.type === 'done') {
+              settled = true;
+              cleanupFix();
+              try { fixW.terminate(); } catch (_) {}
+              terminateThreadsFor(fixW);
+              resolve(m);
+            }
+          };
+          postWithWasm(fixW, {
+            id: fid,
+            type: 'run',
+            fixDurationOnly: true,
+            files: [],
+            outputs: res.outputs.map((o) => o.path),
+            outputsData: outBuffers.map((b, idx) => ({ name: 'out_' + idx, data: b })),
+          }, outBuffers);
         });
+        if (fixRes.outputs && fixRes.outputs.length) {
+          fixRes.outputs.forEach((fo) => {
+            const target = res.outputs.find((o) => o.path === fo.path);
+            if (target) { target.data = fo.data; target.size = fo.size; }
+          });
+        } else {
+          pushLog('[fixDuration] 未生成重写产物，保留原始输出');
+        }
+      } catch (fixErr) {
+        pushLog('[fixDuration] 重写失败（保留原始输出）：' + ((fixErr && fixErr.message) || fixErr));
       }
     }
 
@@ -1073,24 +1320,29 @@
     }
   };
 
-  // 探测单个媒体文件信息
-  const probeFile = async (file) => {
-    try {
-      const res = await runOnce({
-        files: [file],
-        args: ['-hide_banner', '-i', '/input/input.bin'],
-        outputs: [],
-        keepAlive: true,
-        silentLog: true,
-        stallMs: 25000,
-      });
-      return parseProbe(res.logs);
-    } catch (e) {
-      if (e && e.logs && e.logs.length) {
-        return parseProbe(e.logs);
+  // 探测单个媒体文件信息（限制并发最多 1 个，避免批量拖入时瞬间拉起大量 Worker / pthread）
+  let probeChain = Promise.resolve();
+  const probeFile = (file) => {
+    const task = probeChain.then(async () => {
+      try {
+        const res = await runOnce({
+          files: [file],
+          args: ['-hide_banner', '-threads', '1', '-i', '/input/input.bin'],
+          outputs: [],
+          keepAlive: false,
+          silentLog: true,
+          stallMs: 25000,
+        });
+        return parseProbe(res.logs);
+      } catch (e) {
+        if (e && e.logs && e.logs.length) {
+          return parseProbe(e.logs);
+        }
+        return null;
       }
-      return null;
-    }
+    });
+    probeChain = task.catch(() => {});
+    return task;
   };
 
   // 浏览器侧读取产物元信息（时长 / 宽高），读完立刻释放
@@ -1197,10 +1449,15 @@
     VIDEO_CONTAINERS,
     AUDIO_TARGETS,
     IMAGE_TARGETS,
+    MISSING_FILTERS,
+    OPUS_SAMPLE_RATES,
+    hasVideoEncoder,
     containerAcceptsVideo,
     audioCopyTargetForCodec,
     COPY_TRIM_UNSAFE,
     buildAtempoChain,
+    parseBitrateBps,
+    estimateVideoBitrate,
     parseProbe,
     toasts,
     toast,
@@ -1208,6 +1465,7 @@
     pushLog,
     clearLogs,
     filterCleanLogs,
+    extractErrorLine,
     engineState,
     queueState,
     ping,

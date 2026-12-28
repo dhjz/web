@@ -5,10 +5,10 @@
 
   const { ref, reactive, computed, watch, onMounted, onActivated, onDeactivated, onBeforeUnmount } = Vue;
   const {
-    AUDIO_TARGETS, audioCopyTargetForCodec, COPY_TRIM_UNSAFE, buildAtempoChain,
+    AUDIO_TARGETS, OPUS_SAMPLE_RATES, MISSING_FILTERS, audioCopyTargetForCodec, COPY_TRIM_UNSAFE, buildAtempoChain,
     detectMediaKind, sanitizeName, dedupFiles, baseNameOf, extOf, getMime,
     formatTime, formatDuration, toast, enqueue, runBatch, runOnce, probeFile,
-    inspectOutputMeta, intake, consumeIntake, dispatchFiles, queueState,
+    inspectOutputMeta, intake, consumeIntake, dispatchFiles, queueState, extractErrorLine,
   } = window.MpCore;
   const G = (window.myComponents = window.myComponents || {});
 
@@ -330,10 +330,20 @@
         if (form.copyStream && chk.ok && chk.target && !isMulti.value) form.targetExt = chk.target;
       });
 
+      const hasAfade = !MISSING_FILTERS.has('afade');
+      const isOpusTarget = computed(() => form.targetExt === 'opus' || form.targetExt === 'webm');
+      const isInvalidOpusRate = (ext, sr) =>
+        (ext === 'opus' || ext === 'webm') && sr !== '0' && !OPUS_SAMPLE_RATES.includes(Number(sr));
+
+      const channelExtractFilter = (item) => {
+        if (form.channelExtract !== 'left' && form.channelExtract !== 'right') return '';
+        const ch = item && item.probe && item.probe.audio && item.probe.audio.channels;
+        if (ch === 1) return '';
+        return `channelsplit=channels=${form.channelExtract === 'left' ? 'FL' : 'FR'}`;
+      };
+
       const buildAudioFilters = (durForFade) => {
         const af = [];
-        if (form.channelExtract === 'left') af.push('pan=mono|c0=c0');
-        else if (form.channelExtract === 'right') af.push('pan=mono|c0=c1');
         if (form.highpass) af.push('highpass=f=80', 'lowpass=f=12000');
         if (form.silenceRemove) af.push('silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_duration=0.4:stop_threshold=-45dB');
         if (form.loudnorm) af.push('loudnorm=I=-16:TP=-1.5:LRA=11');
@@ -341,7 +351,7 @@
         if (form.reverse) af.push('areverse');
         if (Math.abs(form.volume - 1) > 0.01) af.push(`volume=${Number(form.volume).toFixed(2)}`);
         af.push(...buildAtempoChain(form.speed));
-        if (form.fadeSec > 0) {
+        if (form.fadeSec > 0 && hasAfade) {
           const f = Number(form.fadeSec);
           af.push(`afade=t=in:st=0:d=${f}`);
           if (durForFade > f * 2) af.push(`afade=t=out:st=${(durForFade - f).toFixed(2)}:d=${f}`);
@@ -353,7 +363,10 @@
         const t = AUDIO_TARGETS.find((x) => x.ext === ext) || AUDIO_TARGETS[0];
         const args = ['-c:a', t.codec];
         if (t.lossy) args.push('-b:a', form.bitrate);
-        if (form.sampleRate !== '0') args.push('-ar', form.sampleRate);
+        if (form.sampleRate !== '0') {
+          const sr = isInvalidOpusRate(ext, form.sampleRate) ? '48000' : form.sampleRate;
+          args.push('-ar', sr);
+        }
         if (form.channels !== '0' && form.channelExtract === 'none') args.push('-ac', form.channels);
         return args;
       };
@@ -379,6 +392,11 @@
           if (segs.length > 1) {
             fc.push(`${labels.join('')}concat=n=${segs.length}:v=0:a=1[aconcat]`);
             curLabel = '[aconcat]';
+          }
+          const chf = channelExtractFilter(item);
+          if (chf) {
+            fc.push(`${curLabel}${chf}[ach]`);
+            curLabel = '[ach]';
           }
           if (af.length) {
             fc.push(`${curLabel}${af.join(',')}[aout]`);
@@ -411,8 +429,19 @@
           return args;
         }
         const fadeDur = outSpan || (durLimit ? durLimit / (form.speed || 1) : 0);
+        const chf = channelExtractFilter(item);
         const af = buildAudioFilters(fadeDur);
-        if (af.length) args.push('-af', af.join(','));
+        if (chf) {
+          const fc = [`[0:a]${chf}[ach]`];
+          let curLabel = '[ach]';
+          if (af.length) {
+            fc.push(`[ach]${af.join(',')}[aout]`);
+            curLabel = '[aout]';
+          }
+          args.push('-filter_complex', fc.join(';'), '-map', curLabel);
+        } else if (af.length) {
+          args.push('-af', af.join(','));
+        }
         args.push('-threads', '1', '-filter_threads', '1', '-vn', ...encodeArgsForExt(ext));
         if (form.extraArgs.trim()) args.push(...form.extraArgs.trim().split(/\s+/));
         args.push(outPath);
@@ -429,19 +458,47 @@
 
       const buildMultiArgs = (outPath) => {
         if (canFastMp3Join.value && form.copyStream) {
-          return ['-hide_banner', '-y', '-i', '/input/joined.bin', '-vn', '-c:a', 'copy', outPath];
+          return ['-hide_banner', '-y', '-threads', '1', '-i', '/input/joined.bin', '-vn', '-c:a', 'copy', outPath];
         }
         const args = ['-hide_banner', '-y'];
         const list = selectedFiles.value;
         list.forEach((_, idx) => args.push('-threads', '1', '-i', idx === 0 ? '/input/input.bin' : `/input/f${idx + 1}.bin`));
         const n = list.length;
-        const ins = list.map((_, i) => `[${i}:a]`).join('');
+        const a0 = list[0] && list[0].probe && list[0].probe.audio;
+        const needNorm = form.multiMode === 'concat' && a0 && list.some((it) => {
+          const a = it.probe && it.probe.audio;
+          return !a || a.sampleRate !== a0.sampleRate || a.channels !== a0.channels;
+        });
+        const fc = [];
+        const inLabels = [];
+        if (needNorm) {
+          const targetSr = a0.sampleRate || 48000;
+          const targetLayout = list.some((it) => it.probe && it.probe.audio && it.probe.audio.channels > 1) ? 'stereo' : 'mono';
+          list.forEach((_, i) => {
+            fc.push(`[${i}:a]aresample=${targetSr},aformat=sample_rates=${targetSr}:channel_layouts=${targetLayout}[an${i}]`);
+            inLabels.push(`[an${i}]`);
+          });
+        } else {
+          list.forEach((_, i) => inLabels.push(`[${i}:a]`));
+        }
         const op = form.multiMode === 'mix' ? `amix=inputs=${n}:duration=longest:normalize=0` : `concat=n=${n}:v=0:a=1`;
+        fc.push(`${inLabels.join('')}${op}[cat]`);
+        let curLabel = '[cat]';
+        const chf = channelExtractFilter(list[0]);
+        if (chf) {
+          fc.push(`${curLabel}${chf}[ach]`);
+          curLabel = '[ach]';
+        }
         const af = buildAudioFilters(0);
-        if (af.length) args.push('-filter_complex', `${ins}${op}[cat];[cat]${af.join(',')}[out]`, '-map', '[out]');
-        else args.push('-filter_complex', `${ins}${op}[out]`, '-map', '[out]');
+        if (af.length) {
+          fc.push(`${curLabel}${af.join(',')}[out]`);
+          curLabel = '[out]';
+        }
+        args.push('-filter_complex', fc.join(';'), '-map', curLabel);
         const outExt = form.targetExt === 'source' ? 'mp3' : form.targetExt;
-        args.push('-threads', '1', '-filter_threads', '1', ...encodeArgsForExt(outExt), outPath);
+        args.push('-threads', '1', '-filter_threads', '1', ...encodeArgsForExt(outExt));
+        if (form.extraArgs.trim()) args.push(...form.extraArgs.trim().split(/\s+/));
+        args.push(outPath);
         return args;
       };
 
@@ -502,7 +559,10 @@
             const res = await enqueue(`${form.multiMode === 'mix' ? '混音' : '拼接'} ${list.length} 个音频`, () =>
               runOnce({ files: list.map((it) => it.file), args: buildMultiArgs(safeOut), outputs: [safeOut], joinInputs, stallMs: 120000 })
             );
-            if (res.exitCode !== 0 || !res.outputs.length) return toast('处理失败，请查看日志', 'warn');
+            if (res.exitCode !== 0 || !res.outputs.length) {
+              const reason = extractErrorLine(res.logs);
+              return toast('处理失败' + (reason ? `：${reason}` : '，请查看日志'), 'warn', 5000);
+            }
             await pushOutput(res.outputs[0], `${base}-merged.${ext}`, res.elapsedMs, 0);
             toast(joinInputs ? 'MP3 秒合并完成' : '音频合并完成', 'ok');
           } catch (e) { toast(e.message || '处理出错', 'warn'); }
@@ -513,6 +573,9 @@
         const bS = isMulti.value && batchStart.value !== '' ? Number(batchStart.value) : undefined;
         const bE = isMulti.value && batchEnd.value !== '' ? Number(batchEnd.value) : undefined;
         const concurrency = isMulti.value ? (Number(form.batchConcurrency) || 1) : 1;
+        let okCount = 0;
+        let failCount = 0;
+        let lastErr = '';
 
         const processOne = async (it, i) => {
           const base = baseNameOf(it.file.name);
@@ -525,9 +588,19 @@
           const args = buildSingleArgs(it, safeOut, bS, bE, ext);
           try {
             const res = await runOnce({ files: [it.file], args, outputs: [safeOut], fixDuration: !!form.copyStream });
-            if (res.exitCode !== 0 || !res.outputs.length) { toast(`${it.file.name} 失败`, 'warn'); return; }
+            if (res.exitCode !== 0 || !res.outputs.length) {
+              failCount += 1;
+              lastErr = extractErrorLine(res.logs) || `exitCode=${res.exitCode}`;
+              toast(`${it.file.name} 失败：${lastErr}`, 'warn', 5000);
+              return;
+            }
             await pushOutput(res.outputs[0], `${base}.${ext}`, res.elapsedMs, trimStart.value);
-          } catch (e) { toast(`${it.file.name}: ${e.message}`, 'warn'); }
+            okCount += 1;
+          } catch (e) {
+            failCount += 1;
+            lastErr = e.message || String(e);
+            toast(`${it.file.name}: ${lastErr}`, 'warn', 5000);
+          }
         };
 
         if (targets.length > 1) {
@@ -539,7 +612,8 @@
         } else {
           await enqueue(`转换 1/1: ${targets[0].file.name}`, () => processOne(targets[0], 0));
         }
-        toast('音频处理完成', 'ok');
+        if (okCount > 0 && failCount === 0) toast(targets.length > 1 ? `音频处理完成（${okCount}/${targets.length}）` : '音频处理完成', 'ok');
+        else if (okCount > 0 && failCount > 0) toast(`处理完成：成功 ${okCount} 个，失败 ${failCount} 个`, 'warn', 4500);
       };
 
       const applyPreset = (id) => {
@@ -566,6 +640,7 @@
         duration, trimStart, trimEnd, hasTrim: hasTrimSingle, batchStart, batchEnd, waveRef,
         deletedRanges, deletedHistory, deletedTotalSec, keptTotalSec,
         AUDIO_TARGETS, copyCheck, canFastMp3Join, previewArgs, queueState,
+        hasAfade, isOpusTarget,
         addFiles, moveFile, removeFile, clearFiles,
         setStartHere, setEndHere, resetSelection, resetAll, previewSelection, deleteSelection, undoDelete,
         run, useAsInput, applyPreset, resetParams, formatTime, formatDuration,
@@ -693,8 +768,8 @@
                     <option value="0">保持</option>
                     <option value="8000">8000 Hz</option>
                     <option value="16000">16000 Hz</option>
-                    <option value="22050">22050 Hz</option>
-                    <option value="44100">44100 Hz</option>
+                    <option value="22050" :disabled="isOpusTarget">22050 Hz{{ isOpusTarget ? ' (Opus 不支持)' : '' }}</option>
+                    <option value="44100" :disabled="isOpusTarget">44100 Hz{{ isOpusTarget ? ' (Opus 不支持)' : '' }}</option>
                     <option value="48000">48000 Hz</option>
                   </select>
                 </mp-field>
@@ -716,6 +791,9 @@
                   </select>
                 </mp-field>
               </div>
+              <div v-if="isOpusTarget && (form.sampleRate === '22050' || form.sampleRate === '44100')" class="mp-hint-warn">
+                Opus 仅支持 8k/16k/48kHz，导出时将自动重采样为 48000 Hz
+              </div>
               <mp-field label="单声道提取 (channelsplit)">
                 <mp-seg v-model="form.channelExtract" :options="[
                   { value: 'none', label: '保持原声道' },
@@ -729,7 +807,10 @@
               <div class="mp-row-3">
                 <mp-field label="音量倍率"><input v-model.number="form.volume" type="number" min="0.1" max="5" step="0.1" class="input" /></mp-field>
                 <mp-field label="倍速 (atempo)"><input v-model.number="form.speed" type="number" min="0.25" max="4" step="0.05" class="input" /></mp-field>
-                <mp-field label="淡入淡出(s)"><input v-model.number="form.fadeSec" type="number" min="0" max="10" step="0.5" class="input" /></mp-field>
+                <mp-field label="淡入淡出(s)" :hint="hasAfade ? '' : '当前 wasm 未编入'"><input v-model.number="form.fadeSec" type="number" min="0" max="10" step="0.5" class="input" :disabled="!hasAfade" /></mp-field>
+              </div>
+              <div v-if="!hasAfade && form.fadeSec > 0" class="mp-hint-warn">
+                当前 wasm 未编入 afade 滤镜，淡入淡出已自动跳过
               </div>
               <div class="mp-row-gap" style="flex-wrap:wrap; margin:4px 0 8px;">
                 <label class="mp-chk"><input type="checkbox" v-model="form.loudnorm" /> 响度拉齐</label>
@@ -746,7 +827,7 @@
               </mp-field>
             </mp-group>
 
-            <mp-cmdbar v-if="files.length" :args="previewArgs"></mp-cmdbar>
+            <mp-cmdbar v-if="files.length" :args="previewArgs" :inputs="selectedFiles.map(it => it.file.name)"></mp-cmdbar>
             <div class="mp-action-bar">
               <button type="button" class="btn btn-primary btn-block" :disabled="!selectedFiles.length || queueState.running" @click="run">
                 {{ queueState.running ? '处理中…' : '开始处理' }}

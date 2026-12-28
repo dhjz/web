@@ -69,22 +69,28 @@ const IS_PTHREAD_WORKER = WORKER_NAME === 'em-pthread';
  *     postMessage；页面主线程此时是空闲的，所以子 worker 直连页面才看得到日志；
  *  3. core 的 cmd 9 通道 —— 容器空闲时走常规 printErr 路径。
  */
+let _diagCh = null;
+const DEBUG_DIAG = /[?&]debug=1/.test(LOCATION_HREF);
 const beacon = (tag, text) => {
   const line = '[' + tag + '] ' + text;
-  try { console.log(line); } catch (e) {}
-  try { self.postMessage({ cmd: 9, handler: 'printErr', args: [line] }); } catch (e) {}
+  if (DEBUG_DIAG) {
+    try { console.log(line); } catch (e) {}
+    try { self.postMessage({ cmd: 9, handler: 'printErr', args: [line] }); } catch (e) {}
+  }
   try {
-    const ch = new BroadcastChannel('ffmpeg-wasm-diag');
-    ch.postMessage({ text: line });
-    ch.close();
+    if (!_diagCh && typeof BroadcastChannel === 'function') {
+      _diagCh = new BroadcastChannel('ffmpeg-wasm-diag');
+    }
+    if (_diagCh) _diagCh.postMessage({ text: line });
   } catch (e) { /* 个别环境没有 BroadcastChannel */ }
 };
 
-// 无条件上报（必须在任何 name 判断之前）：确认「本文件到底有没有被执行、name 是什么」。
-// 若这行都没出现，说明线程 worker 的脚本压根没跑起来（URL/加载被拦）。
-beacon(IS_PTHREAD_WORKER ? 'pthread' : 'worker',
-  `脚本开始执行 name=${WORKER_NAME}（环境给的 name=${NATIVE_NAME}·标记=${MARKED_THREAD}）`
-  + ` url=${LOCATION_HREF} SAB=${typeof SharedArrayBuffer} isolated=${globalThis.crossOriginIsolated}`);
+// 仅在调试模式下无条件上报脚本启动与空闲心跳，避免正常转换时频繁创建通道和刷日志
+if (DEBUG_DIAG) {
+  beacon(IS_PTHREAD_WORKER ? 'pthread' : 'worker',
+    `脚本开始执行 name=${WORKER_NAME}（环境给的 name=${NATIVE_NAME}·标记=${MARKED_THREAD}）`
+    + ` url=${LOCATION_HREF} SAB=${typeof SharedArrayBuffer} isolated=${globalThis.crossOriginIsolated}`);
+}
 
 if (IS_PTHREAD_WORKER) {
   self.addEventListener('error', (e) => beacon('pthread', 'error: ' + ((e && (e.message || e.error)) || e)));
@@ -99,9 +105,8 @@ try {
   beacon('pthread', 'core 加载/自举失败: ' + ((e && (e.stack || e.message)) || e));
 }
 
-if (IS_PTHREAD_WORKER) {
+if (IS_PTHREAD_WORKER && DEBUG_DIAG) {
   // 旁听收到的每一条 core 协议消息（用 addEventListener，不干扰 core 自己的 onmessage）。
-  // 这条最关键：能区分「core 没自举、收不到 cmd」和「收到了 cmd 但线程没跑起来」。
   self.addEventListener('message', (ev) => {
     const d = ev.data || {};
     beacon('pthread', '收到 cmd=' + d.cmd
@@ -110,11 +115,7 @@ if (IS_PTHREAD_WORKER) {
       + (d.cmd === 2 ? ' pthread_ptr=' + d.pthread_ptr : ''));
   });
 
-  // core 自举成功的标志就是它自己装了 onmessage（cmd 1 之后会被它换成内部实现）
   beacon('pthread', 'core 已加载；emscripten 的 onmessage 已注册=' + (typeof self.onmessage === 'function'));
-
-  // 线程在跑时子 worker 的 JS 事件循环被占住，心跳不会来；
-  // 因此“有心跳”= 它空闲（没在干活），“没心跳”= 它在执行线程入口。
   setInterval(() => beacon('pthread', '心跳：子 worker 空闲中'), 5000);
 }
 
@@ -231,7 +232,7 @@ if (!IS_PTHREAD_WORKER) {
 //  单槽足够：worker 同步等回执时才发下一条。
 // =====================================================================
 const PROXY_OP = { OPEN: 1, WRITE: 2, CLOSE: 3, TRUNCATE: 4 };
-const PROXY_CHUNK = 1024 * 1024;   // 与主线程 cmdBuf 大小配套
+const PROXY_CHUNK = 4 * 1024 * 1024;   // 与主线程 cmdBuf 大小配套（4MiB，降低 5GB+ 文件往返次数）
 const PROXY_HDR_BYTES = 24;        // [0]=seq [1]=op [2]=len [3]=pathId [4]=posLo [5]=posHi
 
 function sinkRpc(sink) {
@@ -370,7 +371,7 @@ function setupProxyOutput(core, msg) {
       symlink() {}, readlink() {},
     };
     core.FS.mount(core.PROXYFS, { root: '/output', fs }, '/output');
-    emit(`[proxyfs] /output 挂为流式落盘（${paths.length} 个产物，1MiB 聚合缓冲，不占 wasm 内存）`);
+    emit(`[proxyfs] /output 挂为流式落盘（${paths.length} 个产物，4MiB 聚合缓冲，不占 wasm 内存）`);
     return {
       paths,
       close() {
@@ -424,11 +425,24 @@ async function handleMessage(ev) {
     return;
   }
 
+  // 主线程可传入已预编译的 WebAssembly.Module，跳过 fetch + gunzip + 编译
+  if (msg.wasmModule && typeof WebAssembly !== 'undefined' && msg.wasmModule instanceof WebAssembly.Module) {
+    cachedWasmModule = msg.wasmModule;
+  }
+  if (msg.wasmMeta && typeof msg.wasmMeta === 'object') {
+    if (msg.wasmMeta.plain) plainBytes = msg.wasmMeta.plain;
+    if (msg.wasmMeta.wire) wireBytes = msg.wasmMeta.wire;
+    if (typeof msg.wasmMeta.gz === 'boolean') wireGz = msg.wasmMeta.gz;
+  }
+
   if (msg.type === 'ping') {
-    // 预热：真的把 wasm 编译一次，之后每次 run 就快了
-    getCore().then(() => post({ id: msg.id, type: 'pong', sab: hasThreading(),
-                                wasm: wasmInfo() }))
-             .catch((e) => post({ id: msg.id, type: 'error', message: String(e) }));
+    // 预热：真的把 wasm 编译一次，并把 Module 回传主线程供后续所有 Worker 复用
+    getCore().then(() => {
+      if (cachedWasmModule) {
+        try { post({ type: 'wasm-module', module: cachedWasmModule, wasm: wasmInfo() }); } catch (e) {}
+      }
+      post({ id: msg.id, type: 'pong', sab: hasThreading(), wasm: wasmInfo() });
+    }).catch((e) => post({ id: msg.id, type: 'error', message: String(e) }));
     return;
   }
   // ⚡ preload：页面在「复用引擎」模式下先把源文件交进来。
@@ -582,6 +596,8 @@ async function handleMessage(ev) {
       post({ id, type: 'done', exitCode: 0, outputs: results });
     } catch (err) {
       post({ id, type: 'error', message: String((err && (err.message || err)) || err) });
+    } finally {
+      currentSink = null;
     }
     return;
   }
@@ -776,6 +792,8 @@ function wasmInfo() {
 // 否则每次任务都要多一个 404，日志也会被刷。
 let gzUsable = (typeof DecompressionStream === 'function') && !IS_PTHREAD_WORKER;
 let gzBytes = 0, plainBytes = 0;
+let cachedWasmModule = null;
+let modulePosted = false;
 
 async function fetchWasmBytes() {
   if (gzUsable) {
@@ -807,7 +825,9 @@ async function fetchWasmBytes() {
     }
   }
   const r = await fetch(WASM_PLAIN, { cache: 'force-cache' });
-  if (!r.ok) throw new Error('HTTP ' + r.status + ' 拉取 ' + WASM_PLAIN);
+  if (!r.ok) {
+    throw new Error(`HTTP ${r.status} 拉取 ${WASM_PLAIN}（当前仅部署了 ${WASM_GZ}，且浏览器解压不可用或失败）`);
+  }
   const wasm = await r.arrayBuffer();
   plainBytes = wasm.byteLength;
   wireGz = false;
@@ -818,6 +838,11 @@ async function fetchWasmBytes() {
 // 让 createFFmpegCore 用我们拿到的字节实例化，而不是自己按 locateFile 去下载
 function instantiateFromBytes(info, wasmBytes, successCallback) {
   WebAssembly.instantiate(wasmBytes, info).then((result) => {
+    cachedWasmModule = result.module;
+    if (!modulePosted && !IS_PTHREAD_WORKER) {
+      modulePosted = true;
+      try { post({ type: 'wasm-module', module: result.module, wasm: wasmInfo() }); } catch (e) {}
+    }
     successCallback(result.instance, result.module);
   }, (err) => {
     beacon('wasm', '实例化失败：' + ((err && (err.message || err)) || err));
@@ -843,11 +868,23 @@ function getCore() {
     print: (t) => (currentSink || emit)(t),
     printErr: (t) => (currentSink || emit)(t),
   };
-  // 只要不是线程 worker，就走「自己下载 + 解压 + 实例化」这条快路。
-  // 线程 worker 里 core 的 wasm 是父线程送过来的 WebAssembly.Module，用不到这里。
+  // 只要不是线程 worker，优先直接用主线程共享的预编译 WebAssembly.Module；
+  // 没有时再走「自己下载 + 解压 + 实例化」快路并回传 Module 给主线程复用。
   if (!IS_PTHREAD_WORKER) {
     let bytesPromise = null;
     opts.instantiateWasm = (info, successCallback) => {
+      if (cachedWasmModule) {
+        WebAssembly.instantiate(cachedWasmModule, info).then((inst) => {
+          successCallback(inst, cachedWasmModule);
+        }).catch((e) => {
+          cachedWasmModule = null;
+          beacon('wasm', '复用 Module 失败，退回重新下载：' + ((e && (e.message || e)) || e));
+          if (!bytesPromise) bytesPromise = fetchWasmBytes();
+          bytesPromise.then((bytes) => instantiateFromBytes(info, bytes, successCallback))
+            .catch((e2) => { beacon('wasm', '加载 wasm 失败：' + ((e2 && (e2.message || e2)) || e2)); });
+        });
+        return {};
+      }
       if (!bytesPromise) bytesPromise = fetchWasmBytes();
       bytesPromise.then((bytes) => instantiateFromBytes(info, bytes, successCallback))
         .catch((e) => { beacon('wasm', '加载 wasm 失败：' + ((e && (e.message || e)) || e)); });

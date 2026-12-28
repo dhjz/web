@@ -5,8 +5,8 @@
 
   const { ref, reactive, computed, watch, onMounted, onActivated, onBeforeUnmount } = Vue;
   const {
-    IMAGE_TARGETS, detectMediaKind, sanitizeName, dedupFiles, baseNameOf, extOf, getMime,
-    toast, enqueue, runBatch, runOnce, inspectOutputMeta, intake, consumeIntake, dispatchFiles, queueState,
+    IMAGE_TARGETS, MISSING_FILTERS, detectMediaKind, sanitizeName, dedupFiles, baseNameOf, extOf, getMime,
+    toast, enqueue, runBatch, runOnce, inspectOutputMeta, intake, consumeIntake, dispatchFiles, queueState, extractErrorLine,
   } = window.MpCore;
   const G = (window.myComponents = window.myComponents || {});
 
@@ -62,6 +62,7 @@
       let seq = 0;
 
       const crop = reactive({ x: 0, y: 0, w: 200, h: 200 });
+      const hasEq = !MISSING_FILTERS.has('eq');
       const selectedFiles = computed(() => files.value.filter((it) => it.selected !== false));
       const firstItem = computed(() => selectedFiles.value[0] || files.value[0] || null);
       const isMulti = computed(() => selectedFiles.value.length > 1);
@@ -212,7 +213,7 @@
         } else if (form.resizeMode !== 'max' && (form.resizeW > 0 || form.resizeH > 0)) {
           vfs.push(`scale=${form.resizeW > 0 ? form.resizeW : -1}:${form.resizeH > 0 ? form.resizeH : -1}:flags=lanczos`);
         }
-        if (Math.abs(form.brightness) > 0.001 || Math.abs(form.contrast - 1) > 0.01 || Math.abs(form.saturation - 1) > 0.01) {
+        if (hasEq && (Math.abs(form.brightness) > 0.001 || Math.abs(form.contrast - 1) > 0.01 || Math.abs(form.saturation - 1) > 0.01)) {
           vfs.push(`eq=brightness=${form.brightness}:contrast=${form.contrast}:saturation=${form.saturation}`);
         }
         if (form.borderPx > 0) {
@@ -373,7 +374,10 @@
             const res = await enqueue(`${form.multiMode === 'collage' ? '拼图' : '合成动图'} (${list.length} 张)`, () =>
               runOnce({ files: list.map((it) => it.file), args, outputs: [safeOut], stallMs: 120000 })
             );
-            if (res.exitCode !== 0 || !res.outputs.length) return toast('生成失败，请查看日志', 'warn');
+            if (res.exitCode !== 0 || !res.outputs.length) {
+              const reason = extractErrorLine(res.logs);
+              return toast('生成失败' + (reason ? `：${reason}` : '，请查看日志'), 'warn', 5000);
+            }
             await pushOutput(res.outputs[0], `${base}${suffix}.${ext}`, res.elapsedMs);
             toast('生成完成', 'ok');
           } catch (e) { toast(e.message || '处理出错', 'warn'); }
@@ -382,6 +386,8 @@
 
         const targets = isMulti.value ? list : [list[0]];
         const concurrency = isMulti.value ? (Number(form.batchConcurrency) || 1) : 1;
+        let okCount = 0;
+        let failCount = 0;
 
         const processOne = async (it, i) => {
           const itemExt = isMulti.value ? resolveBatchExt(it) : ext;
@@ -391,9 +397,18 @@
           const inFiles = wmFile.value ? [it.file, wmFile.value] : [it.file];
           try {
             const res = await runOnce({ files: inFiles, args, outputs: [safeOut] });
-            if (res.exitCode !== 0 || !res.outputs.length) { toast(`${it.file.name} 失败`, 'warn'); return; }
+            if (res.exitCode !== 0 || !res.outputs.length) {
+              failCount += 1;
+              const reason = extractErrorLine(res.logs) || `exitCode=${res.exitCode}`;
+              toast(`${it.file.name} 失败：${reason}`, 'warn', 5000);
+              return;
+            }
             await pushOutput(res.outputs[0], `${base}.${itemExt}`, res.elapsedMs);
-          } catch (e) { toast(`${it.file.name}: ${e.message}`, 'warn'); }
+            okCount += 1;
+          } catch (e) {
+            failCount += 1;
+            toast(`${it.file.name}: ${e.message}`, 'warn', 5000);
+          }
         };
 
         if (targets.length > 1) {
@@ -405,7 +420,8 @@
         } else {
           await enqueue(`处理图片 1/1: ${targets[0].file.name}`, () => processOne(targets[0], 0));
         }
-        toast('图片处理完成', 'ok');
+        if (okCount > 0 && failCount === 0) toast(targets.length > 1 ? `图片处理完成（${okCount}/${targets.length}）` : '图片处理完成', 'ok');
+        else if (okCount > 0 && failCount > 0) toast(`处理完成：成功 ${okCount} 个，失败 ${failCount} 个`, 'warn', 4500);
       };
 
       const resetParams = () => {
@@ -416,7 +432,7 @@
 
       return {
         form, files, selectedFiles, wmFile, outputs, previewItem, firstItem, isMulti, crop,
-        IMAGE_TARGETS, isDecodeOnlySrc, collagePreviewSize, activeExt, previewArgs, queueState,
+        IMAGE_TARGETS, hasEq, isDecodeOnlySrc, collagePreviewSize, activeExt, previewArgs, queueState,
         addFiles, moveFile, removeFile, clearFiles, onNaturalSize,
         run, useAsInput, resetParams,
       };
@@ -597,9 +613,12 @@
 
             <mp-group v-if="!isMulti || form.multiMode === 'batch'" title="色彩微调、边框与水印" :badge="wmFile ? '含水印' : ''">
               <div class="mp-row-3">
-                <mp-field label="亮度"><input v-model.number="form.brightness" type="number" min="-0.5" max="0.5" step="0.05" class="input" /></mp-field>
-                <mp-field label="对比度"><input v-model.number="form.contrast" type="number" min="0.5" max="2" step="0.1" class="input" /></mp-field>
-                <mp-field label="饱和度"><input v-model.number="form.saturation" type="number" min="0" max="2.5" step="0.1" class="input" /></mp-field>
+                <mp-field label="亮度" :hint="hasEq ? '' : '未编入'"><input v-model.number="form.brightness" type="number" min="-0.5" max="0.5" step="0.05" class="input" :disabled="!hasEq" /></mp-field>
+                <mp-field label="对比度" :hint="hasEq ? '' : '未编入'"><input v-model.number="form.contrast" type="number" min="0.5" max="2" step="0.1" class="input" :disabled="!hasEq" /></mp-field>
+                <mp-field label="饱和度" :hint="hasEq ? '' : '未编入'"><input v-model.number="form.saturation" type="number" min="0" max="2.5" step="0.1" class="input" :disabled="!hasEq" /></mp-field>
+              </div>
+              <div v-if="!hasEq && (Math.abs(form.brightness) > 0.001 || Math.abs(form.contrast - 1) > 0.01 || Math.abs(form.saturation - 1) > 0.01)" class="mp-hint-warn">
+                当前 wasm 未编入 eq 滤镜，亮度/对比度/饱和度已自动跳过
               </div>
               <div class="mp-row-2">
                 <mp-field label="边框像素 (px)"><input v-model.number="form.borderPx" type="number" min="0" max="200" step="4" class="input" /></mp-field>
@@ -651,7 +670,7 @@
               </div>
             </mp-group>
 
-            <mp-cmdbar v-if="files.length" :args="previewArgs"></mp-cmdbar>
+            <mp-cmdbar v-if="files.length" :args="previewArgs" :inputs="(isMulti || !wmFile) ? selectedFiles.map(it => it.file.name) : [firstItem.file.name, wmFile.name]"></mp-cmdbar>
             <div class="mp-action-bar">
               <button type="button" class="btn btn-primary btn-block" :disabled="!selectedFiles.length || queueState.running" @click="run">
                 {{ queueState.running ? '处理中…' : '开始处理' }}

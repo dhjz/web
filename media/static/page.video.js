@@ -5,10 +5,10 @@
 
   const { ref, reactive, computed, watch, onMounted, onActivated, onDeactivated, onBeforeUnmount } = Vue;
   const {
-    VIDEO_CONTAINERS, containerAcceptsVideo, audioCopyTargetForCodec, buildAtempoChain,
+    VIDEO_CONTAINERS, MISSING_FILTERS, containerAcceptsVideo, audioCopyTargetForCodec, buildAtempoChain,
     detectMediaKind, sanitizeName, dedupFiles, baseNameOf, extOf, getMime,
     formatTime, formatDuration, toast, enqueue, runOnce, probeFile,
-    inspectOutputMeta, intake, consumeIntake, dispatchFiles, queueState,
+    inspectOutputMeta, intake, consumeIntake, dispatchFiles, queueState, extractErrorLine, estimateVideoBitrate,
   } = window.MpCore;
   const G = (window.myComponents = window.myComponents || {});
 
@@ -21,7 +21,8 @@
     copyStream: false,
     streamToDisk: false,
     vCodec: 'libx264',
-    rateMode: 'crf',       // crf | size
+    hwAccel: true,
+    rateMode: 'match',     // match(保持原画质) | crf | size
     crf: 23,
     targetMB: 10,
     preset: 'veryfast',
@@ -48,9 +49,9 @@
     // 水印 / 画中画
     wmPos: 'br',           // tl | tr | bl | br | center
     wmScale: 18,           // % of video width
-    wmOpacity: 0.85,
+    wmOpacity: 1,
     // 音轨与配乐
-    aMode: 'aac',
+    aMode: 'copy',         // 默认保持原音轨
     aBitrate: '128k',
     aVolume: 1,
     aLoudnorm: false,
@@ -62,9 +63,9 @@
     gifWidth: 480,
     // 提取
     extractType: 'audio',  // audio | frame | subtitle
-    extractAudioExt: 'mp3',
+    extractAudioExt: 'copy',
     extractFrameExt: 'png',
-    extractSubExt: 'srt',  // srt | ass | vtt | copy
+    extractSubExt: 'copy', // srt | ass | vtt | copy
     subTrackIdx: 0,
     extraArgs: '',
   };
@@ -79,6 +80,12 @@
       watch(() => ({ ...form }), () => window.MpStore.set('video', form), { deep: true });
 
       const savePickerSupported = typeof window.showSaveFilePicker === 'function';
+      const openPickerSupported = typeof window.showOpenFilePicker === 'function';
+      const hwAccelSupported = !!(window.MpWebCodecs && window.MpWebCodecs.isSupported());
+      const srcVideoKbps = computed(() => {
+        const bps = estimateVideoBitrate(firstItem.value);
+        return bps > 0 ? Math.round(bps / 1000) : 0;
+      });
       const pickSaveHandle = async (suggestedName, ext) => {
         const opts = { suggestedName };
         if (ext) {
@@ -279,7 +286,164 @@
         toast('已取消画面裁剪', 'info');
       };
 
+      const hasEq = !MISSING_FILTERS.has('eq');
+      const hasFade = !MISSING_FILTERS.has('fade');
+      const hasAfade = !MISSING_FILTERS.has('afade');
+      const hasColorMixer = !MISSING_FILTERS.has('colorchannelmixer');
+
       const srcAudioCodec = computed(() => (firstItem.value && firstItem.value.probe && firstItem.value.probe.audio && firstItem.value.probe.audio.codec) || '');
+      const audioTracksList = computed(() => {
+        const p = firstItem.value && firstItem.value.probe;
+        if (!p) return [];
+        if (Array.isArray(p.audioTracks) && p.audioTracks.length) return p.audioTracks;
+        return p.audio ? [{ ...p.audio, idx: 0, lang: p.audio.lang || 'und', isDefault: true, title: '' }] : [];
+      });
+      const subtitleTrackObjs = computed(() => {
+        const p = firstItem.value && firstItem.value.probe;
+        if (!p) return [];
+        return Array.isArray(p.subtitleTracks) ? p.subtitleTracks : [];
+      });
+      const isMkvSource = computed(() => !!(firstItem.value && extOf(firstItem.value.file.name) === 'mkv'));
+
+      const trackCfg = reactive({
+        forId: 0,
+        defaultAudio: -1,
+        defaultSub: -1,
+        keepAudio: [],
+        keepSubs: [],
+      });
+      const mkvPatching = ref(false);
+
+      const syncTrackCfg = () => {
+        const it = firstItem.value;
+        if (!it || !it.probe) {
+          if (!it) {
+            trackCfg.forId = 0;
+            trackCfg.defaultAudio = -1;
+            trackCfg.defaultSub = -1;
+            trackCfg.keepAudio = [];
+            trackCfg.keepSubs = [];
+          }
+          return;
+        }
+        if (trackCfg.forId === it.id && (trackCfg.keepAudio.length || trackCfg.keepSubs.length || (!audioTracksList.value.length && !subtitleTrackObjs.value.length))) {
+          return;
+        }
+        const aList = audioTracksList.value;
+        const sList = subtitleTrackObjs.value;
+        trackCfg.forId = it.id;
+        trackCfg.keepAudio = aList.map((t) => t.idx);
+        trackCfg.keepSubs = sList.map((t) => t.idx);
+        const defA = aList.find((t) => t.isDefault);
+        trackCfg.defaultAudio = defA ? defA.idx : (aList.length ? aList[0].idx : -1);
+        const defS = sList.find((t) => t.isDefault);
+        trackCfg.defaultSub = defS ? defS.idx : -1;
+      };
+      watch(() => [firstItem.value && firstItem.value.id, firstItem.value && firstItem.value.probe], syncTrackCfg, { immediate: true });
+
+      const toggleKeepTrack = (kind, idx, checked) => {
+        const arrKey = kind === 'audio' ? 'keepAudio' : 'keepSubs';
+        const defKey = kind === 'audio' ? 'defaultAudio' : 'defaultSub';
+        const cur = trackCfg[arrKey];
+        if (checked) {
+          if (!cur.includes(idx)) {
+            cur.push(idx);
+            cur.sort((a, b) => a - b);
+          }
+        } else {
+          const pos = cur.indexOf(idx);
+          if (pos >= 0) cur.splice(pos, 1);
+          if (trackCfg[defKey] === idx) {
+            trackCfg[defKey] = kind === 'audio' ? (cur.length ? cur[0] : -1) : -1;
+          }
+        }
+      };
+
+      const hasTrackChanges = computed(() => {
+        const aList = audioTracksList.value;
+        const sList = subtitleTrackObjs.value;
+        if (aList.length && trackCfg.keepAudio.length !== aList.length) return true;
+        if (sList.length && trackCfg.keepSubs.length !== sList.length) return true;
+        const origDefA = aList.find((t) => t.isDefault);
+        const origAIdx = origDefA ? origDefA.idx : (aList.length ? aList[0].idx : -1);
+        if (aList.length && trackCfg.defaultAudio !== origAIdx) return true;
+        const origDefS = sList.find((t) => t.isDefault);
+        const origSIdx = origDefS ? origDefS.idx : -1;
+        if (sList.length && trackCfg.defaultSub !== origSIdx) return true;
+        return false;
+      });
+
+      const canMkvInPlace = computed(() => (
+        openPickerSupported
+        && !!window.MpMkvPatch
+        && !isMulti.value
+        && form.mode === 'remux'
+        && isMkvSource.value
+        && form.targetExt === 'mkv'
+        && !subFile.value
+        && trackCfg.keepAudio.length === audioTracksList.value.length
+        && trackCfg.keepSubs.length === subtitleTrackObjs.value.length
+        && (audioTracksList.value.length > 0 || subtitleTrackObjs.value.length > 0)
+      ));
+
+      const formatTrackLabel = (t) => {
+        const parts = [`#${t.idx}`];
+        if (t.lang && t.lang !== 'und') parts.push(t.lang);
+        if (t.codec) parts.push(t.codec);
+        if (t.channelLayout) parts.push(t.channelLayout);
+        if (t.title) parts.push(t.title);
+        return parts.join(' · ');
+      };
+
+      const patchMkvInPlace = async () => {
+        const it = firstItem.value;
+        if (!it || !window.MpMkvPatch) return;
+        if (!openPickerSupported) return toast('当前浏览器不支持 File System Access API，请使用桌面 Chrome / Edge', 'warn');
+        let handle = null;
+        try {
+          const picked = await window.showOpenFilePicker({
+            multiple: false,
+            types: [{ description: 'MKV 视频文件', accept: { 'video/x-matroska': ['.mkv'] } }],
+          });
+          handle = picked && picked[0];
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+          return toast('打开文件失败：' + (e.message || e), 'warn');
+        }
+        if (!handle) return;
+        mkvPatching.value = true;
+        const t0 = performance.now();
+        try {
+          const f = await handle.getFile();
+          if (f.name !== it.file.name || f.size !== it.file.size) {
+            return toast(`选中的文件「${f.name}」与当前视频不一致，请重新选择「${it.file.name}」`, 'warn', 5000);
+          }
+          const parsed = await window.MpMkvPatch.inspectMkv(f);
+          const plan = window.MpMkvPatch.planDefaultPatch(parsed, {
+            defaultAudio: audioTracksList.value.length ? trackCfg.defaultAudio : null,
+            defaultSub: subtitleTrackObjs.value.length ? trackCfg.defaultSub : null,
+          });
+          if (!plan.ok) {
+            return toast(plan.reason, 'warn', 6000);
+          }
+          if (!plan.changes.length) {
+            return toast('默认音轨 / 字幕已是当前设置，无需写入', 'info');
+          }
+          const res = await window.MpMkvPatch.applyDefaultPatch(handle, parsed, {
+            defaultAudio: audioTracksList.value.length ? trackCfg.defaultAudio : null,
+            defaultSub: subtitleTrackObjs.value.length ? trackCfg.defaultSub : null,
+          });
+          // 同步更新页面显示状态
+          audioTracksList.value.forEach((t) => { t.isDefault = t.idx === trackCfg.defaultAudio; });
+          subtitleTrackObjs.value.forEach((t) => { t.isDefault = t.idx === trackCfg.defaultSub; });
+          const ms = Math.round(performance.now() - t0);
+          toast(`⚡ 已原地修改 ${res.changed} 处默认轨标记（${ms}ms${res.crcUpdated ? ` · 更新 ${res.crcUpdated} 处 CRC-32` : ''}）`, 'ok', 4500);
+        } catch (e) {
+          toast('原地修改失败：' + ((e && e.message) || e) + '（可改用下方「开始处理 + 直接落盘」）', 'warn', 6000);
+        } finally {
+          mkvPatching.value = false;
+        }
+      };
       const extractCopyExt = computed(() => {
         const c = srcAudioCodec.value;
         return (c && audioCopyTargetForCodec(c, '')) || 'mka';
@@ -289,7 +453,8 @@
         if (form.mode === 'remux' || (form.mode === 'trim' && form.copyStream)) {
           return VIDEO_CONTAINERS.filter((c) => containerAcceptsVideo(c.ext, srcVideoCodec.value));
         }
-        return VIDEO_CONTAINERS;
+        // 重编码模式下当前 wasm 无 VP8/VP9/AV1 编码器，屏蔽 WebM 避免必失败
+        return VIDEO_CONTAINERS.filter((c) => c.ext !== 'webm');
       });
       watch(validContainers, (list) => {
         if (list.length && !list.some((c) => c.ext === form.targetExt)) form.targetExt = list[0].ext;
@@ -377,7 +542,7 @@
             }
           }
         }
-        if (Math.abs(form.brightness) > 0.001 || Math.abs(form.contrast - 1) > 0.01 || Math.abs(form.saturation - 1) > 0.01) {
+        if (hasEq && (Math.abs(form.brightness) > 0.001 || Math.abs(form.contrast - 1) > 0.01 || Math.abs(form.saturation - 1) > 0.01)) {
           vfs.push(`eq=brightness=${form.brightness}:contrast=${form.contrast}:saturation=${form.saturation}`);
         }
         if (Math.abs(form.speed - 1) > 0.01) vfs.push(`setpts=${(1 / form.speed).toFixed(4)}*PTS`);
@@ -402,13 +567,13 @@
         const span = effectiveEnd > effectiveStart ? Number((effectiveEnd - effectiveStart).toFixed(3)) : 0;
 
         if (form.mode === 'extract' && form.extractType === 'frame') {
-          args.push('-ss', String(Number(currentTime.value.toFixed(3)) || effectiveStart));
+          args.push('-threads', '1', '-ss', String(Number(currentTime.value.toFixed(3)) || effectiveStart));
           args.push('-i', '/input/input.bin', '-frames:v', '1', '-q:v', '2', outPath);
           return args;
         }
 
         if (form.mode === 'extract' && form.extractType === 'subtitle') {
-          args.push('-i', '/input/input.bin');
+          args.push('-threads', '1', '-i', '/input/input.bin');
           if (effectiveStart > 0) args.push('-ss', String(effectiveStart));
           if (span > 0) args.push('-t', String(span));
           args.push('-vn', '-an', '-map', `0:s:${form.subTrackIdx || 0}`);
@@ -422,17 +587,19 @@
 
         if (form.mode === 'extract' && form.extractType === 'audio') {
           const ae = form.extractAudioExt;
+          const outExtLocal = extOf(outPath);
           if (ae === 'copy') {
-            args.push('-i', '/input/input.bin');
             if (effectiveStart > 0) args.push('-ss', String(effectiveStart));
+            args.push('-threads', '1', '-i', '/input/input.bin');
             if (span > 0) args.push('-t', String(span));
             args.push('-vn', '-c:a', 'copy');
-            if (extOf(outPath) === 'm4a') args.push('-movflags', '+faststart');
+            if (outExtLocal === 'mka') args.push('-f', 'matroska');
+            else if (outExtLocal === 'm4a') args.push('-movflags', '+faststart');
           } else {
             if (effectiveStart > 0) args.push('-ss', String(effectiveStart));
-            args.push('-i', '/input/input.bin');
+            args.push('-threads', '1', '-i', '/input/input.bin');
             if (span > 0) args.push('-t', String(span));
-            args.push('-vn');
+            args.push('-vn', '-threads', '1');
             if (ae === 'mp3') args.push('-c:a', 'libmp3lame', '-b:a', '192k');
             else if (ae === 'm4a') args.push('-c:a', 'aac', '-b:a', '192k');
             else if (ae === 'wav') args.push('-c:a', 'pcm_s16le');
@@ -445,9 +612,9 @@
 
         if (form.mode === 'gif') {
           if (effectiveStart > 0) args.push('-ss', String(effectiveStart));
-          args.push('-i', '/input/input.bin');
+          args.push('-threads', '1', '-i', '/input/input.bin');
           if (span > 0) args.push('-t', String(span));
-          args.push('-vf', `fps=${form.gifFps},scale=${form.gifWidth}:-1:flags=lanczos`);
+          args.push('-vf', `fps=${form.gifFps},scale=${form.gifWidth}:-1:flags=lanczos`, '-threads', '1');
           if (form.gifExt === 'webp') args.push('-c:v', 'libwebp', '-loop', '0', '-quality', '78');
           else if (form.gifExt === 'apng') args.push('-plays', '0');
           args.push(outPath);
@@ -456,13 +623,37 @@
 
         if (form.mode === 'remux' || (form.mode === 'trim' && form.copyStream)) {
           if (form.mode === 'trim' && effectiveStart > 0) args.push('-noaccurate_seek', '-ss', String(effectiveStart));
-          args.push('-i', '/input/input.bin');
+          args.push('-threads', '1', '-i', '/input/input.bin');
           if (subFile.value && form.mode === 'remux') args.push('-i', '/input/f2.bin');
           if (form.mode === 'trim' && span > 0) args.push('-t', String(span));
-          args.push('-c', 'copy');
-          if (subFile.value && form.mode === 'remux') {
-            args.push('-map', '0', '-map', '1');
-            if (form.targetExt === 'mp4' || form.targetExt === 'mov') args.push('-c:s', 'mov_text');
+          const useTrackMap = form.mode === 'remux' && !isMulti.value && (subFile.value || hasTrackChanges.value);
+          if (useTrackMap) {
+            args.push('-map', '0:v');
+            const keptA = audioTracksList.value.length ? trackCfg.keepAudio : [];
+            const keptS = subtitleTrackObjs.value.length ? trackCfg.keepSubs : [];
+            if (audioTracksList.value.length) {
+              keptA.forEach((idx) => args.push('-map', `0:a:${idx}`));
+            } else {
+              args.push('-map', '0:a?');
+            }
+            if (subtitleTrackObjs.value.length) {
+              keptS.forEach((idx) => args.push('-map', `0:s:${idx}`));
+            }
+            if (subFile.value) args.push('-map', '1');
+            args.push('-c', 'copy');
+            if (subFile.value && (form.targetExt === 'mp4' || form.targetExt === 'mov')) args.push('-c:s', 'mov_text');
+            if (keptA.length > 0) {
+              args.push('-disposition:a', '0');
+              const outAIdx = keptA.indexOf(trackCfg.defaultAudio);
+              if (outAIdx >= 0) args.push(`-disposition:a:${outAIdx}`, 'default');
+            }
+            if (keptS.length > 0 || subFile.value) {
+              args.push('-disposition:s', '0');
+              const outSIdx = keptS.indexOf(trackCfg.defaultSub);
+              if (outSIdx >= 0) args.push(`-disposition:s:${outSIdx}`, 'default');
+            }
+          } else {
+            args.push('-c', 'copy');
           }
           if (form.mode === 'trim' && (effectiveStart > 0 || span > 0)) args.push('-avoid_negative_ts', 'make_zero');
           const willStream = form.streamToDisk && savePickerSupported && !isMulti.value;
@@ -471,7 +662,7 @@
           return args;
         }
 
-        // 重编码路径
+        // 重编码路径（不强制锁 -threads，交由 FFmpeg 默认行为处理）
         const outSpan = (span > 0 && Math.abs(form.speed - 1) > 0.01)
           ? Number((span / form.speed).toFixed(3))
           : span;
@@ -486,7 +677,7 @@
 
         const vfs = buildSimpleVfs();
         const fadeOutDur = outSpan || (durLimit ? durLimit / (form.speed || 1) : 0);
-        if (form.fadeSec > 0) {
+        if (form.fadeSec > 0 && hasFade) {
           const f = Number(form.fadeSec);
           vfs.push(`fade=t=in:st=0:d=${f}`);
           if (fadeOutDur > f * 2) vfs.push(`fade=t=out:st=${(fadeOutDur - f).toFixed(2)}:d=${f}`);
@@ -496,8 +687,9 @@
         let vMap = '';
         if (wmFile.value) {
           const baseChain = vfs.length ? `[0:v]${vfs.join(',')}[base]` : `[0:v]null[base]`;
-          const wmScaleW = Math.max(40, Math.round(1280 * (form.wmScale / 100)));
-          const wmOp = form.wmOpacity < 1
+          const baseW = (item && item.probe && item.probe.video && item.probe.video.width) || 1280;
+          const wmScaleW = Math.max(40, Math.round(baseW * (form.wmScale / 100)));
+          const wmOp = (form.wmOpacity < 1 && hasColorMixer)
             ? `[${wmIdx}:v]scale=${wmScaleW}:-1,format=rgba,colorchannelmixer=aa=${form.wmOpacity}[wm]`
             : `[${wmIdx}:v]scale=${wmScaleW}:-1[wm]`;
           fc.push(baseChain, wmOp, `[base][wm]overlay=${overlayCoords(form.wmPos)}:shortest=1[vout]`);
@@ -511,15 +703,16 @@
         if (form.aLoudnorm) afs.push('loudnorm=I=-16:TP=-1.5:LRA=11');
         if (Math.abs(form.aVolume - 1) > 0.01) afs.push(`volume=${Number(form.aVolume).toFixed(2)}`);
         afs.push(...buildAtempoChain(form.speed));
-        if (form.fadeSec > 0) {
+        if (form.fadeSec > 0 && hasAfade) {
           const f = Number(form.fadeSec);
           afs.push(`afade=t=in:st=0:d=${f}`);
           if (fadeOutDur > f * 2) afs.push(`afade=t=out:st=${(fadeOutDur - f).toFixed(2)}:d=${f}`);
         }
 
+        const srcHasAudio = !(item && item.probe && item.probe.video && !item.probe.audio);
         let aMap = '';
         if (bgmFile.value && form.aMode !== 'mute') {
-          if (form.bgmMode === 'replace') {
+          if (form.bgmMode === 'replace' || !srcHasAudio) {
             fc.push(`[${bgmIdx}:a]volume=${form.bgmVolume}[aout]`);
           } else {
             const origChain = afs.length ? `[0:a]${afs.join(',')}[oa]` : `[0:a]anull[oa]`;
@@ -542,6 +735,20 @@
             const aKbps = form.aMode === 'mute' ? 0 : (parseInt(form.aBitrate, 10) || 128);
             const vKbps = Math.max(100, totalKbps - aKbps);
             args.push('-c:v', 'libx264', '-b:v', `${vKbps}k`, '-maxrate', `${Math.round(vKbps * 1.5)}k`, '-bufsize', `${vKbps * 2}k`, '-preset', form.preset, '-pix_fmt', 'yuv420p');
+          } else if (form.rateMode === 'match') {
+            const srcBps = estimateVideoBitrate(item);
+            if (srcBps > 0) {
+              const vInfo = item && item.probe && item.probe.video;
+              let scaleRatio = 1;
+              if (vInfo && vInfo.height > 0 && form.scaleMode === 'preset' && form.scaleH !== '0') {
+                const th = Number(form.scaleH);
+                if (th > 0 && th < vInfo.height) scaleRatio = Math.pow(th / vInfo.height, 2);
+              }
+              const maxKbps = Math.max(150, Math.round((srcBps * scaleRatio * 1.15) / 1000));
+              args.push('-c:v', 'libx264', '-crf', '20', '-maxrate', `${maxKbps}k`, '-bufsize', `${maxKbps * 2}k`, '-preset', form.preset, '-pix_fmt', 'yuv420p');
+            } else {
+              args.push('-c:v', 'libx264', '-crf', '20', '-preset', form.preset, '-pix_fmt', 'yuv420p');
+            }
           } else {
             args.push('-c:v', 'libx264', '-crf', String(form.crf), '-preset', form.preset, '-pix_fmt', 'yuv420p');
           }
@@ -596,15 +803,17 @@
 
       const buildConcatArgs = (outPath) => {
         const list = selectedFiles.value;
+        const outExt = extOf(outPath);
         if (form.concatCopy && canFastVideoConcat.value.ok) {
-          const args = ['-hide_banner', '-y', '-f', 'concat', '-safe', '0', '-i', '/input/input.bin', '-c', 'copy'];
-          const ext = extOf(outPath);
-          if (ext === 'mp4' || ext === 'mov') args.push('-movflags', '+faststart');
+          const args = ['-hide_banner', '-y', '-threads', '1', '-f', 'concat', '-safe', '0', '-i', '/input/input.bin', '-c', 'copy'];
+          if (outExt === 'mp4' || outExt === 'mov') args.push('-movflags', '+faststart');
           args.push(outPath);
           return args;
         }
         const args = ['-hide_banner', '-y'];
-        list.forEach((_, idx) => args.push('-i', idx === 0 ? '/input/input.bin' : `/input/f${idx + 1}.bin`));
+        list.forEach((_, idx) => {
+          args.push('-i', idx === 0 ? '/input/input.bin' : `/input/f${idx + 1}.bin`);
+        });
         const n = list.length;
         const dims = list.map((it) => {
           const v = it && it.probe && it.probe.video;
@@ -618,8 +827,7 @@
         } else if (form.concatScaleRef === 'min' && dims.length) {
           tw = Math.min(...dims.map((d) => d.w));
           th = Math.min(...dims.map((d) => d.h));
-        }
-        if (form.concatScaleRef === 'custom' || form.scaleMode !== 'preset' || form.scaleH !== '0') {
+        } else if (form.concatScaleRef === 'custom') {
           if (form.scaleMode === 'preset' && form.scaleH !== '0') {
             const sh = Number(form.scaleH);
             tw = Math.round((tw * sh) / th / 2) * 2;
@@ -635,13 +843,35 @@
         }
         tw = Math.max(2, Math.round(tw / 2) * 2);
         th = Math.max(2, Math.round(th / 2) * 2);
+        const fps0 = list[0] && list[0].probe && list[0].probe.video && list[0].probe.video.fps;
+        const needFpsNorm = fps0 && list.some((it) => {
+          const f = it.probe && it.probe.video && it.probe.video.fps;
+          return f && Math.abs(f - fps0) > 0.5;
+        });
         const vChains = list.map((_, i) =>
-          `[${i}:v]scale=${tw}:${th}:force_original_aspect_ratio=decrease,pad=${tw}:${th}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p[v${i}]`
+          `[${i}:v]scale=${tw}:${th}:force_original_aspect_ratio=decrease,pad=${tw}:${th}:(ow-iw)/2:(oh-ih)/2:black,setsar=1${needFpsNorm ? `,fps=${Math.round(fps0)}` : ''},format=yuv420p[v${i}]`
         );
         const allHasAudio = list.every((it) => it.probe && it.probe.audio);
         if (allHasAudio) {
-          const ins = list.map((_, i) => `[v${i}][${i}:a]`).join('');
-          args.push('-filter_complex', `${vChains.join(';')};${ins}concat=n=${n}:v=1:a=1[v][a]`, '-map', '[v]', '-map', '[a]');
+          const a0 = list[0].probe.audio;
+          const needANorm = list.some((it) => {
+            const a = it.probe.audio;
+            return a.sampleRate !== a0.sampleRate || a.channels !== a0.channels;
+          });
+          const aChains = [];
+          const aLabels = [];
+          if (needANorm) {
+            const targetSr = a0.sampleRate || 48000;
+            const targetLayout = list.some((it) => it.probe.audio.channels > 1) ? 'stereo' : 'mono';
+            list.forEach((_, i) => {
+              aChains.push(`[${i}:a]aresample=${targetSr},aformat=sample_rates=${targetSr}:channel_layouts=${targetLayout}[a${i}]`);
+              aLabels.push(`[a${i}]`);
+            });
+          } else {
+            list.forEach((_, i) => aLabels.push(`[${i}:a]`));
+          }
+          const ins = list.map((_, i) => `[v${i}]${aLabels[i]}`).join('');
+          args.push('-filter_complex', `${vChains.join(';')}${aChains.length ? ';' + aChains.join(';') : ''};${ins}concat=n=${n}:v=1:a=1[v][a]`, '-map', '[v]', '-map', '[a]');
           args.push('-c:v', 'libx264', '-crf', String(form.crf), '-preset', form.preset, '-pix_fmt', 'yuv420p');
           args.push('-c:a', 'aac', '-b:a', form.aBitrate);
         } else {
@@ -650,7 +880,7 @@
           args.push('-c:v', 'libx264', '-crf', String(form.crf), '-preset', form.preset, '-pix_fmt', 'yuv420p', '-an');
         }
         const willStreamConcat = form.streamToDisk && savePickerSupported;
-        if (!willStreamConcat && (form.targetExt === 'mp4' || form.targetExt === 'mov')) args.push('-movflags', '+faststart');
+        if (!willStreamConcat && (outExt === 'mp4' || outExt === 'mov')) args.push('-movflags', '+faststart');
         args.push(outPath);
         return args;
       };
@@ -693,6 +923,17 @@
         return buildSingleArgs(firstItem.value, `/output/${base}.${ext}`);
       });
 
+      const previewInputs = computed(() => {
+        if (isMulti.value) return selectedFiles.value.map((it) => it.file.name);
+        const list = firstItem.value ? [firstItem.value.file.name] : [];
+        if (form.mode === 'remux' && subFile.value) list.push(subFile.value.name);
+        else if (form.mode === 'trim' && !form.copyStream) {
+          if (wmFile.value) list.push(wmFile.value.name);
+          if (bgmFile.value) list.push(bgmFile.value.name);
+        }
+        return list;
+      });
+
       const pushOutput = async (rawOut, downloadName, kind, elapsedMs, usedTrimStart) => {
         const ext = extOf(downloadName);
         const mime = getMime(ext);
@@ -716,9 +957,9 @@
         if (!out || !out.file) return;
         const kind = detectMediaKind(out.file);
         if (kind === 'audio' || kind === 'image') {
-          const target = dispatchFiles([out.file]);
+          const res = dispatchFiles([out.file]);
           toast(`已将「${out.downloadName}」转入${kind === 'audio' ? '音频' : '图片'}工作台`, 'ok');
-          if (target) emit('go', target);
+          if (res && res.target) emit('go', res.target);
           return;
         }
         clearFiles();
@@ -768,7 +1009,10 @@
                 stallMs: 180000,
               })
             );
-            if (res.exitCode !== 0 || !res.outputs.length) return toast('合并失败，请查看日志', 'warn');
+            if (res.exitCode !== 0 || !res.outputs.length) {
+              const reason = extractErrorLine(res.logs);
+              return toast('合并失败' + (reason ? `：${reason}` : '，请查看日志'), 'warn', 5000);
+            }
             await pushOutput(res.outputs[0], `${base}-merged.${mergeExt}`, 'video', res.elapsedMs, 0);
             toast(saveHandle ? '已直接流式落盘到选定文件' : (useFastCopy ? '极速无损合并完成' : '视频合并完成'), 'ok');
           } catch (e) { toast(e.message || '合并出错', 'warn'); }
@@ -778,6 +1022,8 @@
         const targets = isMulti.value ? list : [list[0]];
         const bS = isMulti.value && batchStart.value !== '' ? Number(batchStart.value) : undefined;
         const bE = isMulti.value && batchEnd.value !== '' ? Number(batchEnd.value) : undefined;
+        let okCount = 0;
+        let failCount = 0;
 
         for (let i = 0; i < targets.length; i++) {
           const it = targets[i];
@@ -834,12 +1080,22 @@
                 })
               );
             }
-            if (res.exitCode !== 0 || !res.outputs.length) { toast(`${it.file.name} 处理失败`, 'warn'); continue; }
+            if (res.exitCode !== 0 || !res.outputs.length) {
+              failCount += 1;
+              const reason = extractErrorLine(res.logs) || `exitCode=${res.exitCode}`;
+              toast(`${it.file.name} 失败：${reason}`, 'warn', 5000);
+              continue;
+            }
             await pushOutput(res.outputs[0], `${base}.${itemExt}`, outKind, res.elapsedMs, trimStart.value);
+            okCount += 1;
             if (saveHandle) toast(`已直接流式落盘：${saveHandle.name || base + '.' + itemExt}`, 'ok');
-          } catch (e) { toast(`${it.file.name}: ${e.message}`, 'warn'); }
+          } catch (e) {
+            failCount += 1;
+            toast(`${it.file.name}: ${e.message}`, 'warn', 5000);
+          }
         }
-        toast('处理完成', 'ok');
+        if (okCount > 0 && failCount === 0) toast(targets.length > 1 ? `处理完成（${okCount}/${targets.length}）` : '处理完成', 'ok');
+        else if (okCount > 0 && failCount > 0) toast(`处理完成：成功 ${okCount} 个，失败 ${failCount} 个`, 'warn', 4500);
       };
 
       const applyPreset = (id) => {
@@ -862,7 +1118,10 @@
         firstItem, isMulti, validContainers, canFastVideoConcat, savePickerSupported,
         cropStageOn, cropFrameUrl, vCrop, toggleVideoCrop, onVCropUpdate, clearVideoCrop,
         videoEl, duration, currentTime, playing, trimStart, trimEnd, hasTrim,
-        batchStart, batchEnd, previewArgs, queueState,
+        batchStart, batchEnd, previewArgs, previewInputs, queueState,
+        hasEq, hasFade, hasAfade, hasColorMixer, hwAccelSupported, srcVideoKbps,
+        audioTracksList, subtitleTrackObjs, trackCfg, mkvPatching, canMkvInPlace, isMkvSource,
+        openPickerSupported, hasTrackChanges, toggleKeepTrack, formatTrackLabel, patchMkvInPlace,
         addFiles, moveFile, removeFile, clearFiles,
         seekTo, togglePlay, previewSelection, onVideoTimeUpdate, setStartHere, setEndHere, resetTrim,
         run, useAsInput, applyPreset, resetParams, formatTime, formatDuration, srcAudioCodec, extractCopyExt, subtitleTracks, extractSubCopyExt,
@@ -1034,6 +1293,63 @@
               </mp-field>
             </mp-group>
 
+            <mp-group v-if="!isMulti && form.mode === 'remux' && (audioTracksList.length || subtitleTrackObjs.length)"
+              title="默认音轨 / 默认字幕管理" :default-open="true"
+              :badge="hasTrackChanges ? '已修改' : (audioTracksList.length + '音 ' + subtitleTrackObjs.length + '字')">
+              <div v-if="audioTracksList.length">
+                <div class="mp-field-label" style="margin-bottom:4px;">音轨（勾选保留，单选设为默认）</div>
+                <div class="mp-track-box">
+                  <div v-for="t in audioTracksList" :key="'a' + t.idx" class="mp-track-row"
+                    :class="{ 'is-drop': !trackCfg.keepAudio.includes(t.idx) }">
+                    <input type="checkbox" :checked="trackCfg.keepAudio.includes(t.idx)"
+                      title="勾选保留该音轨" @change="toggleKeepTrack('audio', t.idx, $event.target.checked)" />
+                    <span class="mp-track-main" :title="t.raw">{{ formatTrackLabel(t) }}</span>
+                    <span v-if="t.isDefault" class="tag ok">原默认</span>
+                    <label class="mp-track-def">
+                      <input type="radio" name="mp-def-audio" :checked="trackCfg.defaultAudio === t.idx"
+                        :disabled="!trackCfg.keepAudio.includes(t.idx)"
+                        @change="trackCfg.defaultAudio = t.idx" /> 默认
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div v-if="subtitleTrackObjs.length" style="margin-top:8px;">
+                <div class="mp-track-sub-hd">
+                  <span class="mp-field-label">字幕轨（勾选保留，单选设为默认）</span>
+                  <label class="mp-track-def">
+                    <input type="radio" name="mp-def-sub" :checked="trackCfg.defaultSub === -1"
+                      @change="trackCfg.defaultSub = -1" /> 无默认字幕
+                  </label>
+                </div>
+                <div class="mp-track-box">
+                  <div v-for="t in subtitleTrackObjs" :key="'s' + t.idx" class="mp-track-row"
+                    :class="{ 'is-drop': !trackCfg.keepSubs.includes(t.idx) }">
+                    <input type="checkbox" :checked="trackCfg.keepSubs.includes(t.idx)"
+                      title="勾选保留该字幕轨" @change="toggleKeepTrack('sub', t.idx, $event.target.checked)" />
+                    <span class="mp-track-main" :title="t.raw">{{ formatTrackLabel(t) }}</span>
+                    <span v-if="t.isDefault" class="tag ok">原默认</span>
+                    <span v-if="t.isForced" class="tag">forced</span>
+                    <label class="mp-track-def">
+                      <input type="radio" name="mp-def-sub" :checked="trackCfg.defaultSub === t.idx"
+                        :disabled="!trackCfg.keepSubs.includes(t.idx)"
+                        @change="trackCfg.defaultSub = t.idx" /> 默认
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div v-if="canMkvInPlace" style="margin-top:10px;">
+                <button type="button" class="btn btn-sm btn-block" :disabled="mkvPatching || queueState.running" @click="patchMkvInPlace">
+                  {{ mkvPatching ? '正在原地修改…' : '⚡ MKV 原地改默认轨（免重封装 · 仅改 FlagDefault）' }}
+                </button>
+                <div class="mp-wave-note" style="margin-top:4px;">
+                  需再次选中同一 MKV 授予写入权限；不改动视频/音频数据，若原轨道缺 FlagDefault 字节会自动提示改走下方「直接落盘」。
+                </div>
+              </div>
+              <div v-else-if="isMkvSource && !subFile && form.targetExt === 'mkv'" class="mp-wave-note" style="margin-top:6px;">
+                当前已勾选删轨或浏览器不支持写入句柄；请勾选上方「直接落盘」后点「开始处理」（纯 -c copy 不重编码，4MiB 流式缓冲）。
+              </div>
+            </mp-group>
+
             <mp-group v-if="form.mode !== 'remux' && !(form.mode === 'trim' && form.copyStream) && !(isMulti && form.multiMode === 'concat' && form.concatCopy && canFastVideoConcat.ok) && (isMulti || form.mode === 'trim')"
               title="编码与画质" :badge="form.vCodec">
               <div class="mp-row-2">
@@ -1046,17 +1362,21 @@
                 </mp-field>
                 <mp-field v-if="form.vCodec === 'libx264'" label="码率控制">
                   <select v-model="form.rateMode" class="input">
+                    <option value="match">保持原画质（匹配源码率）</option>
                     <option value="crf">CRF 恒定画质</option>
                     <option value="size">目标体积 (MB)</option>
                   </select>
                 </mp-field>
               </div>
               <div v-if="form.vCodec === 'libx264'" class="mp-row-2">
-                <mp-field v-if="form.rateMode !== 'size'" label="CRF (14-35)">
+                <mp-field v-if="form.rateMode === 'crf'" label="CRF (14-35)">
                   <input v-model.number="form.crf" type="number" min="14" max="35" class="input" />
                 </mp-field>
-                <mp-field v-if="form.rateMode === 'size'" label="目标大小 (MB)">
+                <mp-field v-else-if="form.rateMode === 'size'" label="目标大小 (MB)">
                   <input v-model.number="form.targetMB" type="number" min="1" max="500" class="input" />
+                </mp-field>
+                <mp-field v-else label="源码率参考">
+                  <input :value="srcVideoKbps ? ('≈ ' + srcVideoKbps + ' kbps') : '探测中 / 未知'" class="input" disabled />
                 </mp-field>
                 <mp-field label="编码速度 Preset">
                   <select v-model="form.preset" class="input">
@@ -1067,6 +1387,12 @@
                   </select>
                 </mp-field>
               </div>
+              <div v-if="form.vCodec === 'libx264' && form.rateMode === 'match'" class="mp-hint-ok" style="margin-bottom:6px;">
+                {{ srcVideoKbps ? ('软编用 CRF 20 + maxrate≈' + Math.max(150, Math.round(srcVideoKbps * 1.15)) + 'kbps，硬编按 ≈' + Math.max(150, Math.round(srcVideoKbps * 1.1)) + 'kbps 优先 quality/VBR 压制，避免体积虚胖') : '未获取到源码率，将按 CRF 20 / 2.2Mbps(1080p) 智能压制' }}
+              </div>
+              <label v-if="hwAccelSupported && form.vCodec === 'libx264'" class="mp-chk" style="margin-bottom:6px;">
+                <input type="checkbox" v-model="form.hwAccel" /> 优先显卡硬编 (WebCodecs，取消则强制 libx264 软编真 CRF)
+              </label>
               <div class="mp-row-2">
                 <mp-field label="帧率 FPS">
                   <select v-model="form.fps" class="input">
@@ -1077,9 +1403,12 @@
                     <option value="15">15 fps</option>
                   </select>
                 </mp-field>
-                <mp-field label="淡入淡出 (秒)">
-                  <input v-model.number="form.fadeSec" type="number" min="0" max="10" step="0.5" class="input" />
+                <mp-field label="淡入淡出 (秒)" :hint="(hasFade && hasAfade) ? '' : '当前 wasm 未编入'">
+                  <input v-model.number="form.fadeSec" type="number" min="0" max="10" step="0.5" class="input" :disabled="!hasFade && !hasAfade" />
                 </mp-field>
+              </div>
+              <div v-if="!hasFade && form.fadeSec > 0" class="mp-hint-warn" style="margin-bottom:6px;">
+                当前 wasm 未编入 fade/afade 滤镜，淡入淡出已自动跳过
               </div>
               <div class="mp-row-2">
                 <mp-field label="音轨处理">
@@ -1168,9 +1497,12 @@
                 <label class="mp-chk"><input type="checkbox" v-model="form.vflip" /> 上下翻转</label>
               </div>
               <div class="mp-row-3">
-                <mp-field label="亮度"><input v-model.number="form.brightness" type="number" min="-0.5" max="0.5" step="0.05" class="input" /></mp-field>
-                <mp-field label="对比度"><input v-model.number="form.contrast" type="number" min="0.5" max="2" step="0.1" class="input" /></mp-field>
-                <mp-field label="饱和度"><input v-model.number="form.saturation" type="number" min="0" max="2.5" step="0.1" class="input" /></mp-field>
+                <mp-field label="亮度" :hint="hasEq ? '' : '未编入'"><input v-model.number="form.brightness" type="number" min="-0.5" max="0.5" step="0.05" class="input" :disabled="!hasEq" /></mp-field>
+                <mp-field label="对比度" :hint="hasEq ? '' : '未编入'"><input v-model.number="form.contrast" type="number" min="0.5" max="2" step="0.1" class="input" :disabled="!hasEq" /></mp-field>
+                <mp-field label="饱和度" :hint="hasEq ? '' : '未编入'"><input v-model.number="form.saturation" type="number" min="0" max="2.5" step="0.1" class="input" :disabled="!hasEq" /></mp-field>
+              </div>
+              <div v-if="!hasEq && (Math.abs(form.brightness) > 0.001 || Math.abs(form.contrast - 1) > 0.01 || Math.abs(form.saturation - 1) > 0.01)" class="mp-hint-warn">
+                当前 wasm 未编入 eq 滤镜，亮度/对比度/饱和度已自动跳过
               </div>
             </mp-group>
 
@@ -1192,7 +1524,10 @@
                   </select>
                 </mp-field>
                 <mp-field label="宽度(%)"><input v-model.number="form.wmScale" type="number" min="5" max="80" class="input" /></mp-field>
-                <mp-field label="透明度"><input v-model.number="form.wmOpacity" type="number" min="0.1" max="1" step="0.1" class="input" /></mp-field>
+                <mp-field label="透明度" :hint="hasColorMixer ? '' : '未编入'"><input v-model.number="form.wmOpacity" type="number" min="0.1" max="1" step="0.1" class="input" :disabled="!hasColorMixer" /></mp-field>
+              </div>
+              <div v-if="wmFile && !hasColorMixer && form.wmOpacity < 1" class="mp-hint-warn" style="margin-bottom:6px;">
+                当前 wasm 未编入 colorchannelmixer，水印将按不透明叠加（PNG 自带透明通道不受影响）
               </div>
               <mp-field label="背景配乐 / 替换音轨 (音频)">
                 <div class="mp-row-gap">
@@ -1283,7 +1618,7 @@
               </mp-field>
             </mp-group>
 
-            <mp-cmdbar v-if="files.length" :args="previewArgs"></mp-cmdbar>
+            <mp-cmdbar v-if="files.length" :args="previewArgs" :inputs="previewInputs"></mp-cmdbar>
             <div class="mp-action-bar">
               <button type="button" class="btn btn-primary btn-block" :disabled="!selectedFiles.length || queueState.running" @click="run">
                 {{ queueState.running ? '处理中…' : '开始处理' }}
