@@ -453,8 +453,8 @@
         if (form.mode === 'remux' || (form.mode === 'trim' && form.copyStream)) {
           return VIDEO_CONTAINERS.filter((c) => containerAcceptsVideo(c.ext, srcVideoCodec.value));
         }
-        // 重编码模式下当前 wasm 无 VP8/VP9/AV1 编码器，屏蔽 WebM 避免必失败
-        return VIDEO_CONTAINERS.filter((c) => c.ext !== 'webm');
+        // 重编码模式下 ffmpeg.wasm 无 VP9 编码器；支持 WebCodecs 时开放 WebM (VP9 + Opus)
+        return hwAccelSupported ? VIDEO_CONTAINERS : VIDEO_CONTAINERS.filter((c) => c.ext !== 'webm');
       });
       watch(validContainers, (list) => {
         if (list.length && !list.some((c) => c.ext === form.targetExt)) form.targetExt = list[0].ext;
@@ -728,7 +728,10 @@
         }
 
         if (form.fps !== '0') args.push('-r', form.fps);
-        if (form.vCodec === 'libx264') {
+        const isWebmOut = extOf(outPath) === 'webm';
+        if (isWebmOut) {
+          args.push('-c:v', 'libvpx-vp9', '-crf', String(form.rateMode === 'crf' ? form.crf : 28), '-b:v', '0', '-pix_fmt', 'yuv420p');
+        } else if (form.vCodec === 'libx264') {
           if (form.rateMode === 'size' && form.targetMB > 0) {
             const durSec = fadeOutDur || 30;
             const totalKbps = Math.max(150, Math.floor((form.targetMB * 8192) / durSec));
@@ -758,11 +761,12 @@
 
         if (form.aMode === 'mute') {
           args.push('-an');
-        } else if (!bgmFile.value && form.aMode === 'copy' && !afs.length) {
+        } else if (!bgmFile.value && form.aMode === 'copy' && !afs.length && !isWebmOut) {
           args.push('-c:a', 'copy');
         } else {
           if (!bgmFile.value && afs.length) args.push('-af', afs.join(','));
-          if (form.aMode === 'mp3') args.push('-c:a', 'libmp3lame', '-b:a', form.aBitrate);
+          if (isWebmOut) args.push('-c:a', 'libopus', '-b:a', form.aBitrate || '128k', '-ar', '48000');
+          else if (form.aMode === 'mp3') args.push('-c:a', 'libmp3lame', '-b:a', form.aBitrate);
           else args.push('-c:a', 'aac', '-b:a', form.aBitrate);
         }
 
@@ -1049,9 +1053,11 @@
           try {
             const wc = window.MpWebCodecs;
             let res = null;
+            let lastWcErr = '';
+            const needWcWebm = itemExt === 'webm' && form.mode === 'trim' && !form.copyStream;
             if (wc && wc.canAccelerate(it, form, itemExt, { subFile: isMulti.value ? null : subFile.value })) {
               try {
-                res = await enqueue(`硬编 ${i + 1}/${targets.length}: ${it.file.name}`, () =>
+                res = await enqueue(`${needWcWebm ? 'WebM VP9' : '硬编'} ${i + 1}/${targets.length}: ${it.file.name}`, () =>
                   wc.transcodeH264({
                     item: it,
                     form,
@@ -1064,9 +1070,15 @@
                   })
                 );
               } catch (wcErr) {
-                window.MpCore.pushLog('[webcodecs] 回退 ffmpeg.wasm：' + ((wcErr && wcErr.message) || wcErr));
+                lastWcErr = (wcErr && wcErr.message) || String(wcErr);
+                window.MpCore.pushLog('[webcodecs] 回退 ffmpeg.wasm：' + lastWcErr);
                 res = null;
               }
+            }
+            if (!res && needWcWebm) {
+              failCount += 1;
+              toast(`${it.file.name} 导出 WebM 失败：${lastWcErr || '当前仅支持 H.264 输入通过 WebCodecs 导出 WebM'}`, 'warn', 5500);
+              continue;
             }
             if (!res) {
               res = await enqueue(`处理 ${i + 1}/${targets.length}: ${it.file.name}`, () =>
@@ -1283,6 +1295,9 @@
                 </div>
                 <div v-if="!isMulti && form.mode === 'trim' && form.copyStream" class="mp-hint-ok">
                   ⚡ 当前为不重编码模式（仅裁剪/转封装）；取消勾选 <code>-c copy</code> 可展开画质压制、画面框选、水印画中画与配乐混音
+                </div>
+                <div v-else-if="!isMulti && form.mode === 'trim' && !form.copyStream && form.targetExt === 'webm'" class="mp-hint-ok">
+                  ⚡ 导出 WebM 将走 <strong>WebCodecs VP9 → IVF → Opus</strong> 混流（零 wasm 增量，目前支持 H.264 输入）
                 </div>
               </mp-field>
               <mp-field v-if="!isMulti && form.mode === 'remux'" label="软字幕封装 (.srt/.ass/.vtt)">

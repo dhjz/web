@@ -3,7 +3,7 @@
   'use strict';
 
   const { createApp, ref, computed, onMounted, onBeforeUnmount } = Vue;
-  const { engineState, queueState, abortCurrent, ping, theme, logHistory, dispatchFiles, detectMediaKind, toast, formatBytes } = window.MpCore;
+  const { engineState, localBridge, queueState, abortCurrent, ping, theme, logHistory, dispatchFiles, detectMediaKind, toast, formatBytes } = window.MpCore;
   const { fsState, setSidebarOpen, init: initFs } = window.MpFs;
   const G = (window.myComponents = window.myComponents || {});
 
@@ -13,14 +13,14 @@
     { name: 'audio', title: '音频处理' },
     { name: 'image', title: '图片处理' },
     { name: 'console', title: 'CLI 实验室' },
-    { name: 'commands', title: '常见命令' },
   ];
-  const KEEP_ALIVE = ['HomePage', 'VideoPage', 'AudioPage', 'ImagePage', 'ConsolePage', 'CommandsPage'];
+  const KEEP_ALIVE = ['HomePage', 'VideoPage', 'AudioPage', 'ImagePage', 'ConsolePage'];
   const NAMES = ROUTES.map((r) => r.name);
 
   const parse = () => {
     const raw = (location.hash || '').replace(/^#\/?/, '');
     const name = raw.split('?')[0].split('/')[0];
+    if (name === 'commands') return 'console';
     return NAMES.includes(name) ? name : 'home';
   };
 
@@ -111,6 +111,13 @@
       });
 
       const engineBadge = computed(() => {
+        if (localBridge.mode === 'local' && localBridge.connected) {
+          return {
+            cls: 'ok',
+            label: '本地 · ffmpeg.exe',
+            title: localBridge.ffmpeg ? `${localBridge.ffmpeg} (${localBridge.url})` : localBridge.url,
+          };
+        }
         if (engineState.status === 'ready') {
           const p = engineState.wasmPlain ? formatBytes(engineState.wasmPlain) : '';
           const w = engineState.wasmWire ? formatBytes(engineState.wasmWire) : '';

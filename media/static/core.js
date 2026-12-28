@@ -217,7 +217,7 @@
   const AUDIO_TARGETS = [
     { ext: 'mp3', label: 'MP3 (.mp3)', codec: 'libmp3lame', srcCodecs: ['mp3'], lossy: true },
     { ext: 'm4a', label: 'M4A / AAC (.m4a)', codec: 'aac', srcCodecs: ['aac'], lossy: true },
-    { ext: 'wav', label: 'WAV PCM (.wav)', codec: 'pcm_s16le', srcCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_f32le', 'pcm_u8', 'pcm_alaw', 'pcm_mulaw'], lossy: false },
+    { ext: 'wav', label: 'WAV PCM (.wav)', codec: 'pcm_s16le', srcCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le', 'pcm_u8', 'pcm_alaw', 'pcm_mulaw'], lossy: false },
     { ext: 'flac', label: 'FLAC 无损 (.flac)', codec: 'flac', srcCodecs: ['flac'], lossy: false },
     { ext: 'ogg', label: 'OGG Vorbis (.ogg)', codec: 'libvorbis', srcCodecs: ['vorbis', 'opus'], lossy: true },
     { ext: 'opus', label: 'Opus (.opus)', codec: 'libopus', srcCodecs: ['opus'], lossy: true },
@@ -227,8 +227,8 @@
     { ext: 'au', label: 'AU (.au)', codec: 'pcm_s16be', srcCodecs: ['pcm_s16be', 'pcm_mulaw'], lossy: false },
   ];
 
-  // 当前 wasm 构建缺失的滤镜与能力表（P2 重编 wasm 后可在此处统一放开）
-  const MISSING_FILTERS = new Set(['eq', 'fade', 'afade', 'colorchannelmixer', 'pan']);
+  // 当前 wasm 构建已补齐 eq / fade / afade / colorchannelmixer / pan / pcm_s32le / ivf
+  const MISSING_FILTERS = new Set();
   const OPUS_SAMPLE_RATES = [8000, 12000, 16000, 24000, 48000];
   const hasVideoEncoder = (codec) => !['vp8', 'vp9', 'av1', 'libvpx', 'libvpx-vp9'].includes(String(codec || '').toLowerCase());
 
@@ -1423,6 +1423,69 @@
     return arr.splice(0, arr.length);
   };
 
+  const pendingConsoleCmd = reactive({ seq: 0, wasmArgs: '', localCmd: '', label: '' });
+  const sendToConsole = ({ wasmArgs = '', localCmd = '', label = '' } = {}) => {
+    pendingConsoleCmd.wasmArgs = String(wasmArgs || '');
+    pendingConsoleCmd.localCmd = String(localCmd || '');
+    pendingConsoleCmd.label = String(label || '');
+    pendingConsoleCmd.seq += 1;
+  };
+
+  // ===== 7b. 本地伴侣进程（media-bridge，仅手动探测，不自动请求） =====
+  const LOCAL_BRIDGE_KEY = 'mp:bridgeUrl';
+  const readBridgeUrl = () => {
+    try {
+      return (localStorage.getItem(LOCAL_BRIDGE_KEY) || 'http://127.0.0.1:26699').trim().replace(/\/+$/, '');
+    } catch (e) {
+      return 'http://127.0.0.1:26699';
+    }
+  };
+  const localBridge = reactive({
+    mode: 'wasm', // wasm | local
+    url: readBridgeUrl(),
+    connected: false,
+    probing: false,
+    version: '',
+    ffmpeg: '',
+    ffprobe: '',
+    error: '',
+  });
+  const setBridgeUrl = (u) => {
+    const clean = String(u || '').trim().replace(/\/+$/, '') || 'http://127.0.0.1:26699';
+    localBridge.url = clean;
+    try { localStorage.setItem(LOCAL_BRIDGE_KEY, clean); } catch (e) {}
+    return clean;
+  };
+  const probeBridge = async (customUrl) => {
+    const base = setBridgeUrl(customUrl || localBridge.url);
+    localBridge.probing = true;
+    localBridge.error = '';
+    try {
+      const res = await fetch(`${base}/ping`);
+      const data = await res.json();
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || `HTTP ${res.status}`);
+      }
+      localBridge.connected = true;
+      localBridge.version = data.version || '';
+      localBridge.ffmpeg = data.ffmpeg || '';
+      localBridge.ffprobe = data.ffprobe || '';
+      localBridge.mode = 'local';
+      return data;
+    } catch (e) {
+      localBridge.connected = false;
+      localBridge.error = (e && e.message) || '连接失败';
+      throw e;
+    } finally {
+      localBridge.probing = false;
+    }
+  };
+  const switchBridgeMode = (mode) => {
+    if (mode === 'local' && !localBridge.connected) return false;
+    localBridge.mode = mode === 'local' ? 'local' : 'wasm';
+    return true;
+  };
+
   // ===== 8. 主题 =====
   const theme = {
     get: () => document.documentElement.classList.contains('dark') ? 'dark' : 'light',
@@ -1478,6 +1541,12 @@
     intake,
     dispatchFiles,
     consumeIntake,
+    pendingConsoleCmd,
+    sendToConsole,
+    localBridge,
+    setBridgeUrl,
+    probeBridge,
+    switchBridgeMode,
     theme,
   };
 })();

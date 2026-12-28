@@ -226,6 +226,18 @@
         });
         return 'ffmpeg ' + parts.join(' ');
       });
+      const quoteIfNeeded = (s) => {
+        const str = String(s);
+        return /[\s"'[\];|&<>()^%!]/.test(str) ? `"${str.replace(/"/g, '\\"')}"` : str;
+      };
+      const sendToCli = () => {
+        const wasmArgs = (props.args || []).map(quoteIfNeeded).join(' ');
+        const localCmd = cmdText.value.replace(/^ffmpeg\s+/i, '');
+        if (window.MpCore && window.MpCore.sendToConsole) {
+          window.MpCore.sendToConsole({ wasmArgs, localCmd, label: '工作台命令' });
+        }
+        location.hash = '#/console';
+      };
       const copy = async () => {
         try {
           await navigator.clipboard.writeText(cmdText.value);
@@ -234,13 +246,16 @@
           toast('复制失败，请手动选中复制', 'warn');
         }
       };
-      return { cmdText, copy };
+      return { cmdText, copy, sendToCli };
     },
     template: `
       <div class="mp-cmdbar">
         <div class="mp-cmdbar-hd">
           <span>将要执行的命令</span>
-          <button type="button" class="btn-link" @click="copy">复制命令</button>
+          <span class="mp-cmdbar-acts">
+            <button type="button" class="btn-link" @click="sendToCli">转到 CLI</button>
+            <button type="button" class="btn-link" @click="copy">复制命令</button>
+          </span>
         </div>
         <pre class="mp-cmdbar-code">{{ cmdText }}</pre>
       </div>`,

@@ -219,15 +219,82 @@
     return Math.max(150_000, Math.round(target));
   };
 
+  /** 把 WebCodecs 编码出的 VP9 裸帧打包为 IVF 容器（供 ffmpeg.wasm -f ivf -c:v copy 极速混流成 WebM） */
+  const packIvf = (frames, width, height, fps) => {
+    const fpsNum = Math.max(1, Math.round((Number(fps) || 30) * 1000));
+    const fpsDen = 1000;
+    const totalBytes = 32 + frames.reduce((s, f) => s + 12 + f.length, 0);
+    const out = new Uint8Array(totalBytes);
+    const dv = new DataView(out.buffer);
+    out[0] = 0x44; out[1] = 0x4b; out[2] = 0x49; out[3] = 0x46; // 'DKIF'
+    dv.setUint16(4, 0, true);
+    dv.setUint16(6, 32, true);
+    out[8] = 0x56; out[9] = 0x50; out[10] = 0x39; out[11] = 0x30; // 'VP90'
+    dv.setUint16(12, width, true);
+    dv.setUint16(14, height, true);
+    dv.setUint32(16, fpsNum, true);
+    dv.setUint32(20, fpsDen, true);
+    dv.setUint32(24, frames.length, true);
+    dv.setUint32(28, 0, true);
+    let off = 32;
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i];
+      dv.setUint32(off, f.length, true);
+      dv.setUint32(off + 4, i >>> 0, true);
+      dv.setUint32(off + 8, Math.floor(i / 4294967296) >>> 0, true);
+      out.set(f, off + 12);
+      off += 12 + f.length;
+    }
+    return out;
+  };
+
+  /** 探测当前设备支持的 VP9 VideoEncoder 配置（优先硬件加速，不支持时回退浏览器内置 libvpx） */
+  const pickVp9EncoderConfig = async (width, height, bitrate, framerate) => {
+    const area = width * height;
+    const candidates = area > 1920 * 1080
+      ? ['vp09.00.51.08', 'vp09.00.50.08', 'vp09.00.41.08']
+      : ['vp09.00.41.08', 'vp09.00.40.08', 'vp09.00.31.08', 'vp09.00.50.08', 'vp09.00.51.08'];
+    const hwAttempts = ['prefer-hardware', 'no-preference'];
+    const modeAttempts = [
+      { latencyMode: 'quality', bitrateMode: 'variable' },
+      { latencyMode: 'quality' },
+      { latencyMode: 'realtime' },
+    ];
+    for (const hw of hwAttempts) {
+      for (const modeOpt of modeAttempts) {
+        for (const codec of candidates) {
+          const cfg = {
+            codec,
+            width,
+            height,
+            bitrate: Math.max(150_000, Math.round(bitrate)),
+            framerate,
+            hardwareAcceleration: hw,
+            ...modeOpt,
+          };
+          try {
+            const res = await VideoEncoder.isConfigSupported(cfg);
+            if (res && res.supported) return res.config || cfg;
+          } catch (e) {}
+        }
+      }
+    }
+    return null;
+  };
+
   const H264_CONTAINERS = new Set(['mp4', 'mov', 'mkv', 'avi', 'flv', 'ts']);
 
-  /** 判断当前任务是否适合走 WebCodecs H.264 硬编通道 */
+  /** 判断当前任务是否适合走 WebCodecs 极速通道（H.264 容器或 WebM VP9） */
   const canAccelerate = (item, form, outExt, extra) => {
     if (!isSupported()) return false;
-    if (form.hwAccel === false) return false;
     if (form.mode !== 'trim' || form.copyStream) return false;
-    if (form.vCodec !== 'libx264') return false;
-    if (!H264_CONTAINERS.has(String(outExt || '').toLowerCase())) return false;
+    const ext = String(outExt || '').toLowerCase();
+    const isWebm = ext === 'webm';
+    if (!isWebm) {
+      if (form.hwAccel === false) return false;
+      if (form.vCodec !== 'libx264') return false;
+      if (!H264_CONTAINERS.has(ext)) return false;
+    }
     if (form.extraArgs && form.extraArgs.trim()) return false;
     if (extra && extra.subFile) return false;
     const v = item && item.probe && item.probe.video;
@@ -251,12 +318,16 @@
     const outSpan = span > 0 && Math.abs(speed - 1) > 0.01 ? Number((span / speed).toFixed(3)) : span;
     const fadeOutDur = outSpan || (durLimit ? durLimit / speed : 0);
 
+    const outExtEarly = String(outPath.split('.').pop() || '').toLowerCase();
+    const isWebm = outExtEarly === 'webm';
     const geom = computeGeometry(vInfo.width, vInfo.height, form);
     const bitrate = computeBitrate(geom.outW, geom.outH, form, fadeOutDur, item);
-    const encCfg = await pickEncoderConfig(geom.outW, geom.outH, bitrate, outFps);
-    if (!encCfg) throw new Error('当前设备不支持 WebCodecs H.264 硬件编码');
+    const encCfg = isWebm
+      ? await pickVp9EncoderConfig(geom.outW, geom.outH, bitrate, outFps)
+      : await pickEncoderConfig(geom.outW, geom.outH, bitrate, outFps);
+    if (!encCfg) throw new Error(isWebm ? '当前浏览器不支持 WebCodecs VP9 编码' : '当前设备不支持 WebCodecs H.264 硬件编码');
 
-    pushLog(`[webcodecs] 启用显卡硬编 (${encCfg.codec} ${geom.outW}x${geom.outH} @ ${Math.round(bitrate / 1000)}kbps)`);
+    pushLog(`[webcodecs] 启用 ${isWebm ? 'VP9 WebM 编码' : '显卡硬编'} (${encCfg.codec} ${geom.outW}x${geom.outH} @ ${Math.round(bitrate / 1000)}kbps)`);
 
     // 1) ffmpeg.wasm 极速 -c copy 抽裸 H.264 流（< 1s）
     //    -ss 放 -i 前会从 startSec 之前最近关键帧起跳，因此 raw.h264 实际时长 = 预卷 + expectedSpan；
@@ -490,13 +561,18 @@
     if (encError) throw encError;
     if (!encodedChunks.length) throw new Error('WebCodecs 未产生有效编码帧');
 
-    const encBlob = new Blob(encodedChunks, { type: 'application/octet-stream' });
-    const encFile = new File([encBlob], 'enc.h264');
+    const encBlob = isWebm
+      ? new Blob([packIvf(encodedChunks, geom.outW, geom.outH, outFps)], { type: 'application/octet-stream' })
+      : new Blob(encodedChunks, { type: 'application/octet-stream' });
+    const encFile = new File([encBlob], isWebm ? 'enc.ivf' : 'enc.h264');
 
     // 3) ffmpeg.wasm 极速混流（-c:v copy + 音频处理/混音）
     const muxFiles = [encFile];
-    const muxArgs = ['-hide_banner', '-y', '-threads', '1', '-r', String(outFps), '-f', 'h264', '-i', '/input/input.bin'];
+    const muxArgs = isWebm
+      ? ['-hide_banner', '-y', '-threads', '1', '-f', 'ivf', '-i', '/input/input.bin']
+      : ['-hide_banner', '-y', '-threads', '1', '-r', String(outFps), '-f', 'h264', '-i', '/input/input.bin'];
     const hasOrigAudio = !!(item.probe && item.probe.audio);
+    const origAudioCodec = (hasOrigAudio && String(item.probe.audio.codec || '').toLowerCase()) || '';
     const needAudio = form.aMode !== 'mute' && (hasOrigAudio || bgmFile);
 
     let nextIdx = 2;
@@ -540,14 +616,18 @@
         muxArgs.push('-filter_complex', `${origChain};[${bgmIdx}:a]volume=${form.bgmVolume}[ba];[oa][ba]amix=inputs=2:duration=first:normalize=0[aout]`,
           '-map', '0:v', '-map', '[aout]');
       }
-      muxArgs.push('-c:a', 'aac', '-b:a', form.aBitrate);
+      if (isWebm) muxArgs.push('-c:a', 'libopus', '-b:a', form.aBitrate || '128k', '-ar', '48000');
+      else muxArgs.push('-c:a', 'aac', '-b:a', form.aBitrate);
     } else {
       muxArgs.push('-map', '0:v', '-map', `${origAudioIdx}:a?`);
-      if (form.aMode === 'copy' && !afs.length && startSec === 0) {
+      const canCopyAudio = form.aMode === 'copy' && !afs.length && startSec === 0
+        && (!isWebm || origAudioCodec === 'opus' || origAudioCodec === 'vorbis');
+      if (canCopyAudio) {
         muxArgs.push('-c:a', 'copy');
       } else {
         if (afs.length) muxArgs.push('-af', afs.join(','));
-        if (form.aMode === 'mp3') muxArgs.push('-c:a', 'libmp3lame', '-b:a', form.aBitrate);
+        if (isWebm) muxArgs.push('-c:a', 'libopus', '-b:a', form.aBitrate || '128k', '-ar', '48000');
+        else if (form.aMode === 'mp3') muxArgs.push('-c:a', 'libmp3lame', '-b:a', form.aBitrate);
         else muxArgs.push('-c:a', 'aac', '-b:a', form.aBitrate);
       }
     }
@@ -567,10 +647,10 @@
     });
     if (muxRes.exitCode !== 0 || !muxRes.outputs.length) {
       const detail = extractErrorLine(muxRes.logs);
-      throw new Error('MP4 混流失败' + (detail ? `：${detail}` : ''));
+      throw new Error(`${isWebm ? 'WebM' : 'MP4'} 混流失败` + (detail ? `：${detail}` : ''));
     }
     muxRes.elapsedMs = Math.round(performance.now() - tAll);
-    pushLog(`[webcodecs] 硬编完成：${outIndex} 帧，总耗时 ${(muxRes.elapsedMs / 1000).toFixed(2)}s`);
+    pushLog(`[webcodecs] ${isWebm ? 'VP9 WebM 导出' : '硬编'}完成：${outIndex} 帧，总耗时 ${(muxRes.elapsedMs / 1000).toFixed(2)}s`);
     return muxRes;
   };
 
@@ -578,5 +658,6 @@
     isSupported,
     canAccelerate,
     transcodeH264,
+    transcode: transcodeH264,
   };
 })();

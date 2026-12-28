@@ -19,6 +19,24 @@
     // ===== 视频压缩 / 转码 =====
     {
       cat: 'v-compress',
+      title: '2G 黄金版 · MKV（H.265 10-bit + Opus 128k）',
+      desc: '2 小时 1080p 黄金甜点位（通常 1.5~2GB），肉眼几乎无损，保留软字幕。大体积无损音轨自动压 128k，小码率音轨建议 copy。',
+      tags: ['H.265', '≤2GB', 'MKV', '推荐'],
+      outTag: '2g',
+      outExt: 'mkv',
+      build: (inp, out) => `ffmpeg -hide_banner -i ${inp} -map 0:v:0 -map 0:a:0 -map 0:s? -c:v libx265 -preset slow -crf 22 -pix_fmt yuv420p10le -c:a libopus -b:a 128k -ac 2 -c:s copy ${out}`,
+    },
+    {
+      cat: 'v-compress',
+      title: '2G 黄金版 · MP4（H.265 hvc1 + AAC 128k）',
+      desc: '2 小时 1080p 黄金甜点位，苹果/浏览器/微信原生兼容（已加 hvc1 与 +faststart）；MP4 不支持特效/PGS 字幕。',
+      tags: ['H.265', '≤2GB', 'MP4', '高兼容'],
+      outTag: '2g',
+      outExt: 'mp4',
+      build: (inp, out) => `ffmpeg -hide_banner -i ${inp} -map 0:v:0 -map 0:a:0 -c:v libx265 -preset slow -crf 22 -pix_fmt yuv420p10le -tag:v hvc1 -c:a aac -b:a 128k -ac 2 -movflags +faststart ${out}`,
+    },
+    {
+      cat: 'v-compress',
       title: '1080p 不降分辨率 · H.265 10-bit 压缩（最推荐）',
       desc: '5~10GB 电影通常可压到 1.5~3GB，肉眼几乎无损；完整保留所有配音、字幕与章节。',
       tags: ['H.265', '省空间', '保留全轨'],
@@ -503,5 +521,6 @@
       </div>`,
   };
 
+  window.MpCheatsheet = { CATEGORIES, ITEMS };
   G.CommandsPage = CommandsPage;
 })();
