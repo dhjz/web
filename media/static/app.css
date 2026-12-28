@@ -811,6 +811,65 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
   margin-top: 6px;
 }
 
+/* ===== 常见命令速查页 ===== */
+.mp-cmdsheet { display: flex; flex-direction: column; gap: 16px; }
+.mp-cs-bar { display: flex; flex-direction: column; gap: 10px; }
+.mp-cs-inputs { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mp-cs-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.mp-cs-in { width: 210px; padding: 6px 10px; }
+.mp-cs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mp-cs-card { display: flex; flex-direction: column; gap: 8px; }
+.mp-cs-hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.mp-cs-title { font-size: 14px; font-weight: 700; line-height: 1.4; }
+.mp-cs-desc { font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.mp-cs-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.mp-cs-code { white-space: pre-wrap; word-break: break-all; user-select: text; }
+.mp-cs-guide {
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.mp-cs-guide-hd {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.mp-cs-guide-hd:hover { background: var(--surface-3); }
+.mp-cs-guide-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-cs-guide-act { color: var(--accent); font-weight: 500; white-space: nowrap; flex-shrink: 0; }
+.mp-cs-guide-bd { padding: 8px 10px 10px; border-top: 1px solid var(--line); background: var(--surface); }
+.mp-cs-tbl-wrap { overflow-x: auto; }
+.mp-cs-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mp-cs-tbl th, .mp-cs-tbl td { padding: 6px 8px; border: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.mp-cs-tbl th { background: var(--surface-3); font-weight: 600; color: var(--text); }
+.mp-cs-tbl td.ok { color: var(--ok); font-weight: 600; }
+.mp-cs-tbl td.warn { color: var(--warn); }
+.mp-cs-tbl .muted { color: var(--text-2); font-weight: 400; }
+.mp-cs-guide-tips { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); line-height: 1.5; }
+@media screen and (max-width: 980px) {
+  .mp-cs-grid { grid-template-columns: minmax(0, 1fr); }
+  .mp-cs-in { width: 160px; }
+}
+
 /* ===== 响应式（只作用于 screen） ===== */
 @media screen and (max-width: 1240px) {
   .studio { grid-template-columns: 260px minmax(0, 1fr); }

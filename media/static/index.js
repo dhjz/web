@@ -13,8 +13,9 @@
     { name: 'audio', title: '音频处理' },
     { name: 'image', title: '图片处理' },
     { name: 'console', title: 'CLI 实验室' },
+    { name: 'commands', title: '常见命令' },
   ];
-  const KEEP_ALIVE = ['HomePage', 'VideoPage', 'AudioPage', 'ImagePage', 'ConsolePage'];
+  const KEEP_ALIVE = ['HomePage', 'VideoPage', 'AudioPage', 'ImagePage', 'ConsolePage', 'CommandsPage'];
   const NAMES = ROUTES.map((r) => r.name);
 
   const parse = () => {
