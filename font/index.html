@@ -134,7 +134,7 @@
       <div v-if="results.length || failed.length" class="result-panel">
         <div class="result-header">
           <span class="result-icon">✅</span>
-          <span>{{ activeTab === 'convert' ? '转换完成' : '压缩完成' }}（成功 {{ results.length }} 个）</span>
+          <span>{{ loading ? (lastBatchType === 'compress' ? '压缩中' : '转换中') : (lastBatchType === 'compress' ? '压缩完成' : '转换完成') }}（成功 {{ results.length }} / {{ progressTotal || results.length }} 个）</span>
           <span v-if="failed.length" class="result-failed">⚠️ {{ failed.length }} 个失败</span>
         </div>
         <div class="result-stats">
@@ -170,6 +170,7 @@
                 <span>{{ formatSize(res.input_size) }} → {{ formatSize(res.output_size) }}</span>
                 <span v-if="res.compression_ratio">压缩 {{ res.compression_ratio }}%</span>
                 <span v-if="res.char_count">保留 {{ res.char_count }} 字</span>
+                <span v-if="res.repaired" class="result-repaired" :title="(res.repair_notes || []).join('；')">🛠️ 已自动修复</span>
                 <span>{{ res.elapsed_time }}s</span>
               </div>
             </div>
@@ -328,7 +329,17 @@
           const status = this.fileStatus[id];
           if (status === 'done') return '✅ 完成';
           if (status === 'error') return '❌ 失败';
+          if (status === 'pending') return '⏳ 等待中';
           return '⚙️ 处理中';
+        },
+        yieldToUI() {
+          return new Promise(resolve => {
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(() => setTimeout(resolve, 0));
+            } else {
+              setTimeout(resolve, 0);
+            }
+          });
         },
         formatSize(bytes) {
           return window.DFontFont.formatSize(bytes);
@@ -458,30 +469,29 @@
           this.resetResults();
           this.progressTotal = this.files.length;
           const status = {};
-          this.files.forEach(item => { status[item.id] = 'processing'; });
+          this.files.forEach(item => { status[item.id] = 'pending'; });
           this.fileStatus = status;
+          const successes = [];
           try {
             await window.DFontFont.ensure();
-            const outcomes = await Promise.all(this.files.map(item =>
-              Promise.resolve()
-                .then(() => task(item.file))
-                .then(res => {
-                  this.progressDone++;
-                  this.fileStatus = Object.assign({}, this.fileStatus, { [item.id]: 'done' });
-                  return { ok: true, res };
-                })
-                .catch(err => {
-                  this.progressDone++;
-                  this.fileStatus = Object.assign({}, this.fileStatus, { [item.id]: 'error' });
-                  return { ok: false, name: item.file.name, message: err && err.message ? err.message : String(err) };
-                })
-            ));
-            const successes = [];
-            for (const outcome of outcomes) {
-              if (outcome.ok) successes.push(outcome.res);
-              else this.failed.push({ id: ++this.resultSeq, name: outcome.name, message: outcome.message });
+            for (const item of this.files) {
+              await this.yieldToUI();
+              this.fileStatus = Object.assign({}, this.fileStatus, { [item.id]: 'processing' });
+              try {
+                const res = await task(item.file);
+                successes.push(res);
+                this.results = successes.slice();
+                this.fileStatus = Object.assign({}, this.fileStatus, { [item.id]: 'done' });
+              } catch (err) {
+                this.failed.push({
+                  id: ++this.resultSeq,
+                  name: item.file.name,
+                  message: err && err.message ? err.message : String(err)
+                });
+                this.fileStatus = Object.assign({}, this.fileStatus, { [item.id]: 'error' });
+              }
+              this.progressDone++;
             }
-            this.results = successes;
             if (successes.length) this.addHistory(type, successes);
             if (this.failed.length) {
               this.showToast(`完成 ${successes.length} 个，失败 ${this.failed.length} 个`, 'error');

@@ -92,10 +92,389 @@
   }
 
   function normalizeSfnt(bytes) {
+    var src = toBytes(bytes);
     return ensureWoff2Codec().then(function (codec) {
-      if (typeof codec.normalize !== 'function') return toBytes(bytes).slice();
-      var result = codec.normalize(toBytes(bytes));
-      return result && result.bytes ? toBytes(result.bytes) : toBytes(bytes).slice();
+      if (typeof codec.normalize !== 'function') return src.slice();
+      var result = codec.normalize(src);
+      return result && result.bytes ? toBytes(result.bytes) : src.slice();
+    }).catch(function (err) {
+      var fixed = repairSfnt(src);
+      if (!fixed.changed) throw err;
+      return fixed.bytes;
+    });
+  }
+
+  function pad4(n) {
+    return (n + 3) & ~3;
+  }
+
+  function ulongSum(bytes) {
+    var sum = 0;
+    var i = 0;
+    for (; i + 4 <= bytes.length; i += 4) {
+      sum = (sum + ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3])) >>> 0;
+    }
+    if (i < bytes.length) {
+      sum = (sum + (((bytes[i] || 0) << 24) | ((bytes[i + 1] || 0) << 16) | ((bytes[i + 2] || 0) << 8))) >>> 0;
+    }
+    return sum >>> 0;
+  }
+
+  // Mirrors Google WOFF2's ReadGlyph checks; a single invalid glyph makes
+  // the whole font fail WOFF2 normalization (status 2).
+  function isValidGlyph(glyphBytes, start, length) {
+    var end = start + length;
+    if (length === 0) return true;
+    if (length < 10) return false;
+    var dv = new DataView(glyphBytes.buffer, glyphBytes.byteOffset, glyphBytes.byteLength);
+    var numContours = dv.getInt16(start);
+    if (numContours === 0) return true;
+    var p = start + 10;
+    if (numContours === -1) {
+      var flags = 0x20;
+      var components = 0;
+      while (flags & 0x20) {
+        if (components++ > 256 || p + 2 > end) return false;
+        flags = dv.getUint16(p);
+        p += 2;
+        var argSize = 2 + (flags & 1 ? 4 : 2);
+        if (flags & 8) argSize += 2;
+        else if (flags & 64) argSize += 4;
+        else if (flags & 128) argSize += 8;
+        p += argSize;
+        if (p > end) return false;
+      }
+      if (flags & 0x100) {
+        if (p + 2 > end) return false;
+        p += 2 + dv.getUint16(p);
+        if (p > end) return false;
+      }
+      return true;
+    }
+    if (numContours < -1 || p + numContours * 2 + 2 > end) return false;
+    var endPts = [];
+    var last = -1;
+    for (var c = 0; c < numContours; c++) {
+      var pt = dv.getUint16(p);
+      p += 2;
+      if (pt < last || (pt === 0xffff && c === 0)) return false;
+      endPts.push(pt);
+      last = pt;
+    }
+    var numPoints = endPts[0] + 1;
+    for (var k = 1; k < endPts.length; k++) numPoints += endPts[k] - endPts[k - 1];
+    if (numPoints > 65535) return false;
+    var insSize = dv.getUint16(p);
+    p += 2 + insSize;
+    if (p > end) return false;
+    var pointFlags = [];
+    while (pointFlags.length < numPoints) {
+      if (p >= end) return false;
+      var flag = glyphBytes[p++];
+      pointFlags.push(flag);
+      if (flag & 8) {
+        if (p >= end) return false;
+        var repeat = glyphBytes[p++];
+        if (pointFlags.length + repeat > numPoints) return false;
+        for (var r = 0; r < repeat; r++) pointFlags.push(flag);
+      }
+    }
+    if (pointFlags.length !== numPoints) return false;
+    for (var x = 0; x < numPoints; x++) {
+      var xf = pointFlags[x];
+      p += (xf & 2) ? 1 : ((xf & 16) ? 0 : 2);
+      if (p > end) return false;
+    }
+    for (var y = 0; y < numPoints; y++) {
+      var yf = pointFlags[y];
+      p += (yf & 4) ? 1 : ((yf & 32) ? 0 : 2);
+      if (p > end) return false;
+    }
+    return true;
+  }
+
+  // Neutralizes cmap format 4 segments with out-of-range glyphIdArray indices
+  // or glyph IDs (which crash fonteditor-core and FontForge).
+  function sanitizeCmap(cmapData, numGlyphs) {
+    if (cmapData.length < 14) return 0;
+    var dv = new DataView(cmapData.buffer, cmapData.byteOffset, cmapData.byteLength);
+    var format = dv.getUint16(0);
+    var length = Math.min(dv.getUint16(2), cmapData.length);
+    if (format !== 4 || length < 16) return 0;
+    var segCount = dv.getUint16(6) >> 1;
+    if (!segCount) return 0;
+    var endOff = 14;
+    var startOff = endOff + segCount * 2 + 2;
+    var deltaOff = startOff + segCount * 2;
+    var roffOff = deltaOff + segCount * 2;
+    var arrayOff = roffOff + segCount * 2;
+    if (arrayOff > length) return 0;
+    var arrayLen = Math.floor((length - arrayOff) / 2);
+    var fixed = 0;
+    for (var s = 0; s < segCount; s++) {
+      var start = dv.getUint16(startOff + s * 2);
+      var end = dv.getUint16(endOff + s * 2);
+      var delta = dv.getInt16(deltaOff + s * 2);
+      var roff = dv.getUint16(roffOff + s * 2);
+      if (start === 0xffff && end === 0xffff) continue;
+      var bad = false;
+      var clamps = [];
+      for (var cp = start; cp <= end; cp++) {
+        var gid;
+        if (roff === 0) {
+          gid = (cp + delta) & 0xffff;
+        } else {
+          var index = s + roff / 2 + (cp - start) - segCount;
+          if (index < 0 || index >= arrayLen || arrayOff + index * 2 + 2 > length) {
+            bad = true;
+            break;
+          }
+          var raw = dv.getUint16(arrayOff + index * 2);
+          gid = raw ? (raw + delta) & 0xffff : 0;
+          if (gid >= numGlyphs && clamps.indexOf(index) < 0) clamps.push(index);
+        }
+        if (gid >= numGlyphs) { bad = true; break; }
+      }
+      if (bad) {
+        dv.setUint16(startOff + s * 2, 0xffff);
+        dv.setUint16(endOff + s * 2, 0xffff);
+        dv.setInt16(deltaOff + s * 2, 1);
+        dv.setUint16(roffOff + s * 2, 0);
+        fixed++;
+      } else {
+        for (var c = 0; c < clamps.length; c++) {
+          dv.setUint16(arrayOff + clamps[c] * 2, (-delta) & 0xffff);
+          fixed++;
+        }
+      }
+    }
+    return fixed;
+  }
+
+  function sanitizePostScriptName(nameData) {
+    if (nameData.length < 6) return false;
+    var dv = new DataView(nameData.buffer, nameData.byteOffset, nameData.byteLength);
+    var count = dv.getUint16(2);
+    var stringOffset = dv.getUint16(4);
+    var changed = false;
+    for (var i = 0; i < count; i++) {
+      var rec = 6 + i * 12;
+      if (rec + 12 > nameData.length) break;
+      var platform = dv.getUint16(rec);
+      var nameId = dv.getUint16(rec + 6);
+      var length = dv.getUint16(rec + 8);
+      var offset = dv.getUint16(rec + 10);
+      if (nameId !== 6 || !length || stringOffset + offset + length > nameData.length) continue;
+      var raw = nameData.slice(stringOffset + offset, stringOffset + offset + length);
+      var text = '';
+      if (platform === 3 || platform === 0) {
+        for (var j = 0; j + 1 < raw.length; j += 2) text += String.fromCharCode((raw[j] << 8) | raw[j + 1]);
+      } else {
+        for (var m = 0; m < raw.length; m++) text += String.fromCharCode(raw[m]);
+      }
+      var clean = text.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 63) || 'RepairedFont';
+      var encoded;
+      if (platform === 3 || platform === 0) {
+        encoded = new Uint8Array(clean.length * 2);
+        for (var q = 0; q < clean.length; q++) {
+          encoded[q * 2] = clean.charCodeAt(q) >> 8;
+          encoded[q * 2 + 1] = clean.charCodeAt(q) & 255;
+        }
+      } else {
+        encoded = new Uint8Array(clean.length);
+        for (var n = 0; n < clean.length; n++) encoded[n] = clean.charCodeAt(n);
+      }
+      if (encoded.length > length) encoded = encoded.subarray(0, length);
+      var same = raw.length === encoded.length;
+      if (same) {
+        for (var z = 0; z < raw.length; z++) if (raw[z] !== encoded[z]) { same = false; break; }
+      }
+      if (same) continue;
+      var dest = stringOffset + offset;
+      nameData.fill(0, dest, dest + length);
+      nameData.set(encoded, dest);
+      changed = true;
+    }
+    return changed;
+  }
+
+  // Repairs the structural defects that make WOFF2 / fonteditor-core reject an
+  // SFNT: unaligned table offsets, bad checksums, maxp/loca glyph count
+  // mismatch, broken loca offsets, corrupted glyph outlines and bad cmap GIDs.
+  function repairSfnt(input) {
+    var src = toBytes(input);
+    if (src.length < 12) throw new Error('字体文件过小，无法修复');
+    var view = new DataView(src.buffer, src.byteOffset, src.byteLength);
+    var magic = view.getUint32(0);
+    if (magic !== 0x00010000 && magic !== 0x4f54544f && magic !== 0x74727565) {
+      throw new Error('仅支持修复未压缩的 TTF/OTF 字体');
+    }
+    var numTables = view.getUint16(4);
+    var dirEnd = 12 + numTables * 16;
+    if (!numTables || dirEnd > src.length) throw new Error('字体表目录损坏，无法修复');
+    var tableMap = {};
+    for (var i = 0; i < numTables; i++) {
+      var pos = 12 + i * 16;
+      var tag = view.getUint32(pos);
+      var offset = view.getUint32(pos + 8);
+      var length = view.getUint32(pos + 12);
+      if (offset < dirEnd || length > src.length || offset + length > src.length) {
+        throw new Error('字体表数据越界，无法修复');
+      }
+      tableMap[tag] = { tag: tag, data: src.slice(offset, offset + length) };
+    }
+    var tables = Object.keys(tableMap).map(function (k) { return tableMap[k]; })
+      .sort(function (a, b) { return (a.tag >>> 0) - (b.tag >>> 0); });
+    var notes = [];
+    var head = tableMap[0x68656164];
+    var maxp = tableMap[0x6d617870];
+    var hhea = tableMap[0x68686561];
+    var hmtx = tableMap[0x686d7478];
+    var loca = tableMap[0x6c6f6361];
+    var glyf = tableMap[0x676c7966];
+    var cmap = tableMap[0x636d6170];
+    var name = tableMap[0x6e616d65];
+    var effectiveGlyphs = 0;
+
+    if (head && head.data.length >= 52 && loca && glyf) {
+      var indexFmt = head.data[51] === 0 ? 0 : 1;
+      var recSize = indexFmt === 0 ? 2 : 4;
+      var locaEntries = Math.floor(loca.data.length / recSize);
+      var maxpDv = maxp && maxp.data.length >= 6
+        ? new DataView(maxp.data.buffer, maxp.data.byteOffset, maxp.data.byteLength) : null;
+      var declaredGlyphs = maxpDv ? maxpDv.getUint16(4) : Math.max(0, locaEntries - 1);
+      effectiveGlyphs = Math.min(declaredGlyphs, locaEntries - 1);
+      if (effectiveGlyphs < 0) effectiveGlyphs = 0;
+
+      if (effectiveGlyphs !== declaredGlyphs) {
+        notes.push('修正 maxp/loca 字形数量不一致');
+        if (maxpDv) maxpDv.setUint16(4, effectiveGlyphs);
+        if (hhea && hhea.data.length >= 36) {
+          var hheaDv = new DataView(hhea.data.buffer, hhea.data.byteOffset, hhea.data.byteLength);
+          var numMetrics = Math.min(hheaDv.getUint16(34), effectiveGlyphs);
+          hheaDv.setUint16(34, numMetrics);
+          if (hmtx) {
+            var wantHmtx = numMetrics * 4 + Math.max(0, effectiveGlyphs - numMetrics) * 2;
+            if (hmtx.data.length !== wantHmtx) {
+              var resized = new Uint8Array(wantHmtx);
+              resized.set(hmtx.data.subarray(0, Math.min(wantHmtx, hmtx.data.length)));
+              hmtx.data = resized;
+            }
+          }
+        }
+      }
+
+      var locaDv = new DataView(loca.data.buffer, loca.data.byteOffset, loca.data.byteLength);
+      var offsets = [];
+      for (var g = 0; g <= effectiveGlyphs; g++) {
+        offsets.push(indexFmt === 0 ? locaDv.getUint16(g * 2) * 2 : locaDv.getUint32(g * 4));
+      }
+      var locaFixed = 0;
+      for (var l = 1; l < offsets.length; l++) {
+        if (offsets[l] < offsets[l - 1] || offsets[l] > glyf.data.length) {
+          offsets[l] = offsets[l - 1];
+          locaFixed++;
+        }
+      }
+      if (locaFixed) notes.push('修复 ' + locaFixed + ' 处 loca 偏移异常');
+
+      var badGlyphs = 0;
+      for (var n = 0; n < effectiveGlyphs; n++) {
+        var start = offsets[n];
+        var end = offsets[n + 1];
+        if (!isValidGlyph(glyf.data, start, end - start)) {
+          badGlyphs++;
+          if (end - start >= 2) {
+            glyf.data[start] = 0;
+            glyf.data[start + 1] = 0;
+          } else {
+            offsets[n + 1] = start;
+          }
+        }
+      }
+      if (badGlyphs) notes.push('清空 ' + badGlyphs + ' 个损坏字形轮廓');
+
+      var newLoca = new Uint8Array((effectiveGlyphs + 1) * recSize);
+      var newLocaDv = new DataView(newLoca.buffer);
+      for (var w = 0; w < offsets.length; w++) {
+        if (indexFmt === 0) newLocaDv.setUint16(w * 2, offsets[w] >> 1);
+        else newLocaDv.setUint32(w * 4, offsets[w]);
+      }
+      loca.data = newLoca;
+    } else if (maxp && maxp.data.length >= 6) {
+      effectiveGlyphs = new DataView(maxp.data.buffer, maxp.data.byteOffset, maxp.data.byteLength).getUint16(4);
+    }
+
+    if (cmap && effectiveGlyphs > 0) {
+      var cmapView = new DataView(cmap.data.buffer, cmap.data.byteOffset, cmap.data.byteLength);
+      if (cmap.data.length >= 4) {
+        var subCount = cmapView.getUint16(2);
+        var cmapFixed = 0;
+        for (var si = 0; si < subCount; si++) {
+          var recPos = 4 + si * 8;
+          if (recPos + 8 > cmap.data.length) break;
+          var subOffset = cmapView.getUint32(recPos + 4);
+          if (subOffset + 2 > cmap.data.length) continue;
+          cmapFixed += sanitizeCmap(cmap.data.subarray(subOffset), effectiveGlyphs);
+        }
+        if (cmapFixed) notes.push('修复 ' + cmapFixed + ' 处 cmap 越界字形引用');
+      }
+    }
+
+    if (name && sanitizePostScriptName(name.data)) notes.push('修正非法的 PostScript 字体名');
+
+    var outDirEnd = 12 + tables.length * 16;
+    var total = outDirEnd;
+    for (var t = 0; t < tables.length; t++) total += pad4(tables[t].data.length);
+    var out = new Uint8Array(total);
+    var outView = new DataView(out.buffer);
+    outView.setUint32(0, magic);
+    outView.setUint16(4, tables.length);
+    var entrySelector = 0;
+    while ((1 << (entrySelector + 1)) <= tables.length) entrySelector++;
+    var searchRange = (1 << entrySelector) * 16;
+    outView.setUint16(6, searchRange);
+    outView.setUint16(8, entrySelector);
+    outView.setUint16(10, tables.length * 16 - searchRange);
+
+    var headEntry = null;
+    var cursor = outDirEnd;
+    for (var s = 0; s < tables.length; s++) {
+      var table = tables[s];
+      var data = table.data;
+      var dirPos = 12 + s * 16;
+      var check = ulongSum(data);
+      if (table.tag === 0x68656164 && data.length >= 12) {
+        var headRaw = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        headRaw.setUint32(8, 0);
+        check = ulongSum(data);
+        headEntry = { offset: cursor, length: data.length };
+      }
+      out.set(new Uint8Array([(table.tag >>> 24) & 255, (table.tag >>> 16) & 255, (table.tag >>> 8) & 255, table.tag & 255]), dirPos);
+      outView.setUint32(dirPos + 4, check);
+      outView.setUint32(dirPos + 8, cursor);
+      outView.setUint32(dirPos + 12, data.length);
+      out.set(data, cursor);
+      cursor += pad4(data.length);
+    }
+    if (headEntry) {
+      outView.setUint32(headEntry.offset + 8, (0xb1b0afba - ulongSum(out)) >>> 0);
+    }
+    var changed = out.length !== src.length;
+    if (!changed) {
+      for (var cmp = 0; cmp < out.length; cmp++) {
+        if (out[cmp] !== src[cmp]) { changed = true; break; }
+      }
+    }
+    return { bytes: changed ? out : src, changed: changed, notes: notes };
+  }
+
+  function encodeWoff2Safe(bytes, quality) {
+    var src = toBytes(bytes);
+    return encodeWoff2Fast(src, quality).catch(function (err) {
+      var fixed = repairSfnt(src);
+      if (!fixed.changed) throw err;
+      return encodeWoff2Fast(fixed.bytes, quality);
     });
   }
 
@@ -178,7 +557,9 @@
       output_size: outputBytes.length,
       char_count: options.charCount,
       compression_ratio: options.compressionRatio,
-      elapsed_time: options.elapsedTime
+      elapsed_time: options.elapsedTime,
+      repaired: !!options.repaired,
+      repair_notes: options.repairNotes || []
     };
   }
 
@@ -211,7 +592,7 @@
         return ensureFontForge().then(function (fontforge) { return fontforge.convert(ttfBytes, 'otf'); });
       }
       if (sourceFormat === 'woff' || sourceFormat === 'woff2' || sourceFormat === 'eot') {
-        if (targetFormat === 'woff2') return encodeWoff2Fast(ttfBytes, 8);
+        if (targetFormat === 'woff2') return encodeWoff2Safe(ttfBytes, 8);
         if (targetFormat === 'ttf') return ttfBytes;
       }
       return ensureFontEditor().then(function (fe) {
@@ -235,7 +616,7 @@
     if (targetFormat === 'woff') {
       options.deflate = function (input) { return state.pako.deflate(input instanceof Uint8Array ? input : new Uint8Array(input)); };
     }
-    if (targetFormat === 'woff2') return encodeWoff2Fast(bytes, woff2Quality);
+    if (targetFormat === 'woff2') return encodeWoff2Safe(bytes, woff2Quality);
     return font.write(options);
   }
 
@@ -287,7 +668,7 @@
   }
 
   function encodeSubsetOutput(ttfBytes, targetFormat, woff2Quality) {
-    if (targetFormat === 'woff2') return encodeWoff2Fast(ttfBytes, normalizeWoff2Quality(woff2Quality));
+    if (targetFormat === 'woff2') return encodeWoff2Safe(ttfBytes, normalizeWoff2Quality(woff2Quality));
     if (targetFormat === 'otf') {
       return ensureFontForge().then(function (fontforge) { return fontforge.convert(ttfBytes, 'otf'); });
     }
@@ -308,6 +689,36 @@
     });
   }
 
+  function withAutoRepair(primary, sourceBytes, targetFormat) {
+    return Promise.resolve().then(function () {
+      return primary(sourceBytes);
+    }).catch(function (originalError) {
+      var fixed;
+      try {
+        fixed = repairSfnt(sourceBytes);
+      } catch (repairError) {
+        throw originalError;
+      }
+      if (!fixed.changed) throw originalError;
+      var retry = Promise.resolve().then(function () { return primary(fixed.bytes); });
+      if (/^(ttf|otf|woff|woff2|eot)$/.test(targetFormat)) {
+        retry = retry.catch(function () {
+          return ensureFontForge().then(function (fontforge) {
+            return fontforge.convert(fixed.bytes, targetFormat);
+          });
+        });
+      }
+      return retry.then(function (output) {
+        return { output: output, repaired: true, repairNotes: fixed.notes };
+      }).catch(function () {
+        throw originalError;
+      });
+    }).then(function (attempt) {
+      if (attempt && typeof attempt === 'object' && attempt.repaired !== undefined) return attempt;
+      return { output: attempt, repaired: false, repairNotes: [] };
+    });
+  }
+
   function convert(file, targetFormat, options) {
     options = options || {};
     targetFormat = String(targetFormat || '').toLowerCase();
@@ -316,27 +727,29 @@
       var start = performance.now();
       var bytes = toArrayBuffer(fileData.buffer);
       var sourceFormat = detectFormat(bytes, fileData.name);
-      var output;
-      if (sourceFormat === 'ttf' && targetFormat === 'ttf') {
-        output = normalizeSfnt(bytes);
-      } else if (sourceFormat === 'woff' || sourceFormat === 'woff2' || sourceFormat === 'eot') {
-        output = decodeWithFontForge(bytes, sourceFormat, targetFormat);
-      } else if (targetFormat === 'otf' || sourceFormat === 'otf' || sourceFormat === 'svg') {
-        output = ensureFontForge().then(function (fontforge) {
-          return fontforge.convert(bytes, targetFormat);
+      var primary = function (sfntBytes) {
+        if (sourceFormat === 'ttf' && targetFormat === 'ttf') {
+          return normalizeSfnt(sfntBytes);
+        } else if (sourceFormat === 'woff' || sourceFormat === 'woff2' || sourceFormat === 'eot') {
+          return decodeWithFontForge(sfntBytes, sourceFormat, targetFormat);
+        } else if (targetFormat === 'otf' || sourceFormat === 'otf' || sourceFormat === 'svg') {
+          return ensureFontForge().then(function (fontforge) {
+            return fontforge.convert(sfntBytes, targetFormat);
+          });
+        } else if (targetFormat === 'woff2' && (sourceFormat === 'ttf' || sourceFormat === 'otf')) {
+          return encodeWoff2Fast(sfntBytes, normalizeWoff2Quality(options.woff2Quality));
+        }
+        return Promise.resolve(readFont(sfntBytes, sourceFormat)).then(function (font) {
+          return writeFont(font, targetFormat, sourceFormat, sfntBytes, normalizeWoff2Quality(options.woff2Quality));
         });
-      } else if (targetFormat === 'woff2' && (sourceFormat === 'ttf' || sourceFormat === 'otf')) {
-        output = encodeWoff2Fast(bytes, normalizeWoff2Quality(options.woff2Quality));
-      } else {
-        output = Promise.resolve(readFont(bytes, sourceFormat)).then(function (font) {
-          return writeFont(font, targetFormat, sourceFormat, bytes, normalizeWoff2Quality(options.woff2Quality));
-        });
-      }
-      return Promise.resolve(output).then(function (finalOutput) {
-        return makeResult(finalOutput, bytes.byteLength, sourceFormat, targetFormat, {
+      };
+      return withAutoRepair(primary, bytes, targetFormat).then(function (attempt) {
+        return makeResult(attempt.output, bytes.byteLength, sourceFormat, targetFormat, {
           originalFilename: fileData.name,
           mimeType: mimeType(targetFormat),
-          elapsedTime: Number(((performance.now() - start) / 1000).toFixed(3))
+          elapsedTime: Number(((performance.now() - start) / 1000).toFixed(3)),
+          repaired: attempt.repaired,
+          repairNotes: attempt.repairNotes
         });
       });
       });
@@ -352,24 +765,26 @@
       var bytes = toArrayBuffer(fileData.buffer);
       var sourceFormat = detectFormat(bytes, fileData.name);
       var uniqueChars = Array.from(new Set(text));
-      var output;
-      var promise;
+      var primary = function (sfntBytes) {
+        return normalizeFontForSubset(sfntBytes, sourceFormat).then(function (ttfBytes) {
+          return subsetWithFontEditor(ttfBytes, 'ttf', text, 'ttf', options.woff2Quality)
+            .then(function (subsetTtf) { return encodeSubsetOutput(subsetTtf, targetFormat, options.woff2Quality); });
+        });
+      };
 
-      promise = normalizeFontForSubset(bytes, sourceFormat).then(function (ttfBytes) {
-        return subsetWithFontEditor(ttfBytes, 'ttf', text, 'ttf', options.woff2Quality)
-          .then(function (subsetTtf) { return encodeSubsetOutput(subsetTtf, targetFormat, options.woff2Quality); });
-      });
-
-      return promise.then(function (result) {
-        output = result;
+      return withAutoRepair(primary, bytes, targetFormat).then(function (attempt) {
+        var output = attempt.output;
         var outputBytes = typeof output === 'string' ? new TextEncoder().encode(output) : toBytes(output);
         var ratio = bytes.byteLength ? ((1 - outputBytes.length / bytes.byteLength) * 100).toFixed(2) : '0';
         return makeResult(output, bytes.byteLength, sourceFormat, targetFormat, {
           originalFilename: fileData.name,
+          suffix: '_subset',
           mimeType: mimeType(targetFormat),
           charCount: uniqueChars.length,
           compressionRatio: Number(ratio),
-          elapsedTime: Number(((performance.now() - start) / 1000).toFixed(3))
+          elapsedTime: Number(((performance.now() - start) / 1000).toFixed(3)),
+          repaired: attempt.repaired,
+          repairNotes: attempt.repairNotes
         });
       });
       });

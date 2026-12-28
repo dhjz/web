@@ -407,6 +407,7 @@ body {
 .result-row-info { flex: 1; min-width: 0; }
 .result-row-name { font-size: 13px; font-weight: 650; color: var(--text); word-break: break-all; }
 .result-row-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 5px; font-size: 11px; color: var(--muted); }
+.result-repaired { color: var(--blue-dark); font-weight: 650; }
 .result-row-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .btn-sm { padding: 7px 12px; font-size: 12px; border-radius: 8px; }
 .failed-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
