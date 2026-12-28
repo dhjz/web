@@ -440,11 +440,15 @@
         lastStream = track;
         continue;
       }
-      // 读取当前轨道的 Metadata title（如「国语配音」「简体中文」）
+      // 读取当前轨道的 Metadata title（如「国语配音」「简体中文」）与 NUMBER_OF_FRAMES
       if (lastStream) {
         const mTitle = /^title\s*:\s*(.+)$/i.exec(line);
         if (mTitle && !lastStream.title) {
           lastStream.title = mTitle[1].trim();
+        }
+        const mNf = /^NUMBER_OF_FRAMES(?:-[a-z]+)?\s*:\s*(\d+)/i.exec(line);
+        if (mNf && !lastStream.frameCount) {
+          lastStream.frameCount = parseInt(mNf[1], 10) || 0;
         }
       }
     }

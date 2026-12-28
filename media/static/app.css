@@ -943,6 +943,17 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .mp-track-grp { font-size: 11.5px; color: var(--text-2); }
 .mp-track-actions { display: flex; gap: 8px; margin-top: 8px; }
 .mp-track-actions .btn { flex: 1; }
+.mp-sub-cnt {
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--surface-3);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mp-sub-cnt.warn { color: var(--warn, #e5534b); }
+.mp-extsub-box { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
 .mp-local-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--text-2); }
 .mp-out-pick { margin-top: 8px; }
 .mp-preset-bar { margin-top: 8px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
