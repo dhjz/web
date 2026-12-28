@@ -6,6 +6,7 @@
   <title>DFont - 字体转换与压缩工具</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="index.css">
+  <script src="jszip.min.js"></script>
   <script src="vue.global.prod.js"></script>
   <script src="localforage.min.js"></script>
   <script src="data.js"></script>
@@ -31,25 +32,42 @@
     
     <div class="main-container">
       <div class="upload-area" 
-           :class="{ 'drag-over': isDragging, 'has-file': currentFile }"
+           :class="{ 'drag-over': isDragging, 'has-file': files.length > 0 }"
            @click="triggerUpload">
-        <input type="file" ref="fileInput" :accept="acceptFormats" @change="handleFileSelect" hidden>
-        <div v-if="!currentFile" class="upload-placeholder">
+        <input type="file" ref="fileInput" :accept="acceptFormats" multiple @change="handleFileSelect" hidden>
+        <div v-if="!files.length" class="upload-placeholder">
           <div class="upload-icon">📁</div>
           <div class="upload-text">点击、拖拽字体文件，或按 Ctrl+V 粘贴字体文件</div>
-          <div class="upload-hint">支持 TTF、OTF、WOFF、WOFF2、EOT、SVG 格式，也可从剪切板粘贴</div>
+          <div class="upload-hint">支持多选批量处理；支持 TTF、OTF、WOFF、WOFF2、EOT、SVG 格式，也可从剪切板粘贴</div>
         </div>
-        <div v-else class="file-info">
-          <div class="file-icon">📄</div>
-          <div class="file-details">
-            <div class="file-name">{{ currentFile.name }}</div>
-            <div class="file-meta">
-              <span class="file-size">{{ formatSize(currentFile.size) }}</span>
-              <span class="file-format">{{ getFileFormat(currentFile.name) }}</span>
+        <div v-else class="file-list">
+          <div class="file-list-header">
+            <span>已选择 {{ files.length }} 个字体文件 · 点击可继续添加</span>
+            <button class="btn-clear-files" @click.stop="removeAllFiles">清空</button>
+          </div>
+          <div class="file-list-items">
+            <div v-for="item in files" :key="item.id" class="file-row" @click.stop>
+              <div class="file-icon">📄</div>
+              <div class="file-details">
+                <div class="file-name">{{ item.file.name }}</div>
+                <div class="file-meta">
+                  <span class="file-size">{{ formatSize(item.file.size) }}</span>
+                  <span class="file-format">{{ getFileFormat(item.file.name) }}</span>
+                </div>
+              </div>
+              <span v-if="loading" class="file-status" :class="fileStatus[item.id] || 'processing'">{{ statusLabel(item.id) }}</span>
+              <button class="btn-remove" title="移除该文件" @click.stop="removeFile(item.id)">✕</button>
             </div>
           </div>
-          <button class="btn-remove" @click.stop="removeFile">✕</button>
         </div>
+      </div>
+
+      <div v-if="loading" class="progress-panel">
+        <div class="progress-head">
+          <span>{{ lastBatchType === 'compress' ? '压缩中' : '转换中' }} {{ progressDone }} / {{ progressTotal }} 个文件</span>
+          <span>{{ progressPercent }}%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" :style="{ width: progressPercent + '%' }"></div></div>
       </div>
       
       <div class="tab-content" v-show="activeTab === 'convert'">
@@ -79,9 +97,9 @@
             </div>
           </div>
         </div>
-        <button class="btn btn-primary btn-large" @click="convertFont" :disabled="!currentFile || loading">
+        <button class="btn btn-primary btn-large" @click="convertFont" :disabled="!files.length || loading">
           <span v-if="loading" class="loading-spinner"></span>
-          {{ loading ? '转换中...' : '开始转换' }}
+          {{ loading ? '转换中...' : '开始转换' + (files.length > 1 ? '（' + files.length + ' 个）' : '') }}
         </button>
       </div>
       
@@ -107,51 +125,71 @@
             </div>
           </div>
         </div>
-        <button class="btn btn-primary btn-large" @click="compressFont" :disabled="!currentFile || !compressText.trim() || loading">
+        <button class="btn btn-primary btn-large" @click="compressFont" :disabled="!files.length || !compressText.trim() || loading">
           <span v-if="loading" class="loading-spinner"></span>
-          {{ loading ? '压缩中...' : '开始压缩' }}
+          {{ loading ? '压缩中...' : '开始压缩' + (files.length > 1 ? '（' + files.length + ' 个）' : '') }}
         </button>
       </div>
       
-      <div v-if="result" class="result-panel">
+      <div v-if="results.length || failed.length" class="result-panel">
         <div class="result-header">
           <span class="result-icon">✅</span>
-          <span>{{ activeTab === 'convert' ? '转换完成' : '压缩完成' }}</span>
+          <span>{{ activeTab === 'convert' ? '转换完成' : '压缩完成' }}（成功 {{ results.length }} 个）</span>
+          <span v-if="failed.length" class="result-failed">⚠️ {{ failed.length }} 个失败</span>
         </div>
         <div class="result-stats">
           <div class="stat-item">
-            <div class="stat-label">原始大小</div>
-            <div class="stat-value">{{ formatSize(result.input_size) }}</div>
+            <div class="stat-label">原始总大小</div>
+            <div class="stat-value">{{ formatSize(totalInputSize) }}</div>
           </div>
           <div class="stat-item">
-            <div class="stat-label">输出大小</div>
-            <div class="stat-value">{{ formatSize(result.output_size) }}</div>
+            <div class="stat-label">输出总大小</div>
+            <div class="stat-value">{{ formatSize(totalOutputSize) }}</div>
           </div>
-          <div v-if="result.compression_ratio" class="stat-item">
-            <div class="stat-label">压缩比例</div>
-            <div class="stat-value highlight">{{ result.compression_ratio }}%</div>
-          </div>
-          <div v-if="result.char_count" class="stat-item">
-            <div class="stat-label">保留字符</div>
-            <div class="stat-value">{{ result.char_count }} 个</div>
+          <div v-if="activeTab === 'compress'" class="stat-item">
+            <div class="stat-label">总压缩比例</div>
+            <div class="stat-value highlight">{{ totalCompressionRatio }}%</div>
           </div>
           <div class="stat-item">
-            <div class="stat-label">耗时</div>
-            <div class="stat-value">{{ result.elapsed_time }}s</div>
+            <div class="stat-label">总耗时</div>
+            <div class="stat-value">{{ totalElapsedTime }}s</div>
           </div>
         </div>
         <div class="result-actions">
-          <button class="btn btn-success" @click="downloadResult">⬇️ 下载字体</button>
-          <button class="btn btn-secondary" @click="previewFont">👁️ 预览字体</button>
+          <button class="btn btn-success" @click="downloadZip" :disabled="zipping || !results.length">
+            <span v-if="zipping" class="loading-spinner"></span>
+            {{ zipping ? '打包中...' : '📦 打包下载全部 (ZIP)' }}
+          </button>
         </div>
-        <div class="css-example">
+        <div v-if="results.length" class="result-list">
+          <div v-for="(res, idx) in results" :key="res.output_id" class="result-row"
+               :class="{ selected: selectedResultIndex === idx }" @click="selectedResultIndex = idx">
+            <div class="result-row-info">
+              <div class="result-row-name">{{ res.output_filename }}</div>
+              <div class="result-row-meta">
+                <span>{{ formatSize(res.input_size) }} → {{ formatSize(res.output_size) }}</span>
+                <span v-if="res.compression_ratio">压缩 {{ res.compression_ratio }}%</span>
+                <span v-if="res.char_count">保留 {{ res.char_count }} 字</span>
+                <span>{{ res.elapsed_time }}s</span>
+              </div>
+            </div>
+            <div class="result-row-actions">
+              <button class="btn btn-sm btn-success" title="下载单个文件" @click.stop="downloadResult(res)">⬇️ 下载</button>
+              <button class="btn btn-sm btn-secondary" title="预览该字体" @click.stop="previewFont(res)">👁️ 预览</button>
+            </div>
+          </div>
+        </div>
+        <div v-if="failed.length" class="failed-list">
+          <div v-for="err in failed" :key="err.id" class="failed-row">❌ {{ err.name }}：{{ err.message }}</div>
+        </div>
+        <div v-if="currentResult" class="css-example">
           <div class="css-example-header">
-            <span class="css-example-title">📝 CSS 引用示例（当前字体）</span>
+            <span class="css-example-title">📝 CSS 引用示例（{{ currentResult.output_filename }}）</span>
             <button class="btn-copy" @click="copyCSS">📋 复制</button>
           </div>
           <pre class="css-code"><code>@font-face {
   font-family: 'MyFont';
-  src: url('{{ result.url }}') format('{{ cssFormat(result.target_format) }}');
+  src: url('{{ currentResult.url }}') format('{{ cssFormat(currentResult.target_format) }}');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -220,10 +258,19 @@
       data() {
         return {
           activeTab: 'convert',
-          currentFile: null,
+          files: [],
           isDragging: false,
           loading: false,
-          result: null,
+          results: [],
+          failed: [],
+          selectedResultIndex: 0,
+          lastBatchType: 'convert',
+          progressDone: 0,
+          progressTotal: 0,
+          fileStatus: {},
+          fileSeq: 0,
+          resultSeq: 0,
+          zipping: false,
           convertFormat: 'woff2',
           woff2Quality: 8,
           compressFormat: 'woff2',
@@ -251,11 +298,37 @@
         hanziPresets() {
           if (typeof window.hanziList === 'undefined') return [];
           return window.hanziList.map(item => ({ name: item.name, text: item.text }));
+        },
+        currentResult() {
+          return this.results[this.selectedResultIndex] || this.results[0] || null;
+        },
+        totalInputSize() {
+          return this.results.reduce((sum, r) => sum + (r.input_size || 0), 0);
+        },
+        totalOutputSize() {
+          return this.results.reduce((sum, r) => sum + (r.output_size || 0), 0);
+        },
+        totalCompressionRatio() {
+          if (!this.totalInputSize) return '0.00';
+          return ((1 - this.totalOutputSize / this.totalInputSize) * 100).toFixed(2);
+        },
+        totalElapsedTime() {
+          return Number(this.results.reduce((sum, r) => sum + (Number(r.elapsed_time) || 0), 0).toFixed(3));
+        },
+        progressPercent() {
+          return this.progressTotal ? Math.round(this.progressDone / this.progressTotal * 100) : 0;
         }
       },
       methods: {
         isSameFormatDisabled(fmt) {
-          return this.getFileFormat(this.currentFile?.name) === fmt && fmt !== 'ttf';
+          if (fmt === 'ttf' || this.files.length !== 1) return false;
+          return this.getFileFormat(this.files[0].file.name) === fmt;
+        },
+        statusLabel(id) {
+          const status = this.fileStatus[id];
+          if (status === 'done') return '✅ 完成';
+          if (status === 'error') return '❌ 失败';
+          return '⚙️ 处理中';
         },
         formatSize(bytes) {
           return window.DFontFont.formatSize(bytes);
@@ -341,57 +414,97 @@
           }
           e.target.value = '';
         },
-        async processFiles(files) {
-          for (const file of files) {
-            await this.processFile(file);
-          }
-          if (files.length > 1) {
-            this.showToast(`已导入 ${files.length} 个字体文件，当前使用最后一个`, 'info');
-          }
-        },
-        async processFile(file) {
-          const ext = this.getFileFormat(file.name);
-          if (!this.targetFormats.includes(ext)) {
-            this.showToast('不支持的文件格式', 'error');
-            return;
-          }
-          this.currentFile = file;
-          this.result = null;
+        async processFiles(incoming) {
+          const list = Array.from(incoming || []);
+          if (!list.length) return;
           try {
             await window.DFontFont.ensure();
-            this.showToast('字体处理模块已就绪', 'success');
           } catch (err) {
             this.showToast('字体处理模块加载失败: ' + err.message, 'error');
-            this.currentFile = null;
-          }
-        },
-        removeFile() {
-          this.currentFile = null;
-          this.filePath = null;
-          this.result = null;
-        },
-        async convertFont() {
-          if (!this.currentFile) {
-            this.showToast('请先上传字体文件', 'error');
             return;
           }
+          const accepted = list.filter(file => this.targetFormats.includes(this.getFileFormat(file.name)));
+          if (accepted.length !== list.length) {
+            this.showToast(`已忽略 ${list.length - accepted.length} 个不支持的格式`, 'error');
+          }
+          if (!accepted.length) return;
+          for (const file of accepted) {
+            this.files.push({ id: ++this.fileSeq, file });
+          }
+          this.resetResults();
+          this.showToast(`已导入 ${accepted.length} 个字体文件，共 ${this.files.length} 个`, 'success');
+        },
+        resetResults() {
+          this.results = [];
+          this.failed = [];
+          this.selectedResultIndex = 0;
+          this.progressDone = 0;
+          this.progressTotal = 0;
+          this.fileStatus = {};
+        },
+        removeFile(id) {
+          this.files = this.files.filter(item => item.id !== id);
+          this.filePath = null;
+          this.resetResults();
+        },
+        removeAllFiles() {
+          this.files = [];
+          this.filePath = null;
+          this.resetResults();
+        },
+        async runBatch(type, task) {
           this.loading = true;
-          this.result = null;
+          this.lastBatchType = type;
+          this.resetResults();
+          this.progressTotal = this.files.length;
+          const status = {};
+          this.files.forEach(item => { status[item.id] = 'processing'; });
+          this.fileStatus = status;
           try {
-            const result = await window.DFontFont.convert(this.currentFile, this.convertFormat, {
-              woff2Quality: this.woff2Quality
-            });
-            this.result = result;
-            this.addHistory('convert', result);
-            this.showToast('转换成功', 'success');
+            await window.DFontFont.ensure();
+            const outcomes = await Promise.all(this.files.map(item =>
+              Promise.resolve()
+                .then(() => task(item.file))
+                .then(res => {
+                  this.progressDone++;
+                  this.fileStatus = Object.assign({}, this.fileStatus, { [item.id]: 'done' });
+                  return { ok: true, res };
+                })
+                .catch(err => {
+                  this.progressDone++;
+                  this.fileStatus = Object.assign({}, this.fileStatus, { [item.id]: 'error' });
+                  return { ok: false, name: item.file.name, message: err && err.message ? err.message : String(err) };
+                })
+            ));
+            const successes = [];
+            for (const outcome of outcomes) {
+              if (outcome.ok) successes.push(outcome.res);
+              else this.failed.push({ id: ++this.resultSeq, name: outcome.name, message: outcome.message });
+            }
+            this.results = successes;
+            if (successes.length) this.addHistory(type, successes);
+            if (this.failed.length) {
+              this.showToast(`完成 ${successes.length} 个，失败 ${this.failed.length} 个`, 'error');
+            } else {
+              this.showToast(`处理成功 ${successes.length} 个文件`, 'success');
+            }
           } catch (err) {
-            this.showToast('转换失败: ' + err.message, 'error');
+            this.showToast('处理失败: ' + err.message, 'error');
           } finally {
             this.loading = false;
           }
         },
+        async convertFont() {
+          if (!this.files.length) {
+            this.showToast('请先上传字体文件', 'error');
+            return;
+          }
+          await this.runBatch('convert', file => window.DFontFont.convert(file, this.convertFormat, {
+            woff2Quality: this.woff2Quality
+          }));
+        },
         async compressFont() {
-          if (!this.currentFile) {
+          if (!this.files.length) {
             this.showToast('请先上传字体文件', 'error');
             return;
           }
@@ -399,36 +512,71 @@
             this.showToast('请输入需要保留的文字', 'error');
             return;
           }
-          this.loading = true;
-          this.result = null;
-          try {
-            const result = await window.DFontFont.compress(this.currentFile, this.compressText, this.compressFormat, { woff2Quality: this.woff2Quality });
-            this.result = result;
-            this.addHistory('compress', result);
-            this.showToast('压缩成功', 'success');
-          } catch (err) {
-            this.showToast('压缩失败: ' + err.message, 'error');
-          } finally {
-            this.loading = false;
-          }
+          const text = this.compressText;
+          const format = this.compressFormat;
+          await this.runBatch('compress', file => window.DFontFont.compress(file, text, format, {
+            woff2Quality: this.woff2Quality
+          }));
         },
-        downloadResult() {
-          if (!this.result || !this.result.url) return;
+        downloadResult(res) {
+          const target = res || this.currentResult;
+          if (!target || !target.url) return;
           const link = document.createElement('a');
-          link.href = this.result.url;
-          link.download = this.result.output_filename;
+          link.href = target.url;
+          link.download = target.output_filename;
           document.body.appendChild(link);
           link.click();
           link.remove();
+        },
+        async downloadZip() {
+          if (!this.results.length) return;
+          if (typeof window.JSZip !== 'function') {
+            this.showToast('JSZip 未加载，无法打包下载', 'error');
+            return;
+          }
+          this.zipping = true;
+          try {
+            const zip = new window.JSZip();
+            const used = new Set();
+            for (const res of this.results) {
+              if (!res.bytes) continue;
+              let name = res.output_filename || 'font';
+              if (used.has(name)) {
+                const dot = name.lastIndexOf('.');
+                const base = dot > 0 ? name.slice(0, dot) : name;
+                const ext = dot > 0 ? name.slice(dot) : '';
+                let i = 2;
+                while (used.has(`${base}_${i}${ext}`)) i++;
+                name = `${base}_${i}${ext}`;
+              }
+              used.add(name);
+              zip.file(name, res.bytes);
+            }
+            const blob = await zip.generateAsync({ type: 'blob' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = (this.lastBatchType === 'compress' ? 'fonts_subset' : 'fonts_converted') + '.zip';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            this.showToast(`已打包下载 ${this.results.length} 个文件`, 'success');
+          } catch (err) {
+            this.showToast('打包失败: ' + err.message, 'error');
+          } finally {
+            this.zipping = false;
+          }
         },
         clearLoadedPreviewFonts() {
           for (const font of Array.from(document.fonts)) {
             if (font.family === 'PreviewFont') document.fonts.delete(font);
           }
         },
-        getPreviewSource() {
-          if (this.result && this.result.bytes) return this.result;
-          if (this.currentFile) return { bytes: null, blob: this.currentFile.blob };
+        getPreviewSource(res) {
+          if (res && (res.bytes || res.url)) return res;
+          if (this.currentResult) return this.currentResult;
+          if (this.files.length) return { bytes: null, blob: this.files[this.files.length - 1].file };
           return null;
         },
         async loadPreviewFont(result) {
@@ -441,7 +589,7 @@
             const bytes = source.bytes
               ? (source.bytes instanceof Uint8Array ? source.bytes : new Uint8Array(source.bytes))
               : new Uint8Array(await source.blob.arrayBuffer());
-            const format = window.DFontFont.detectFormat(bytes, source.output_filename || (this.currentFile && this.currentFile.name));
+            const format = window.DFontFont.detectFormat(bytes, source.output_filename || (source.blob && source.blob.name) || (this.files[0] && this.files[0].file.name));
             if (format === 'svg') {
               this.previewSvg = window.DFontFont.svgTextPreview(bytes, this.previewText);
               this.previewFormat = 'svg';
@@ -462,13 +610,13 @@
             return false;
           }
         },
-        async previewFont() {
-          if (!this.currentFile) {
+        async previewFont(res) {
+          const previewSource = this.getPreviewSource(res);
+          if (!previewSource) {
             this.showToast('请先上传字体文件', 'error');
             return;
           }
           this.showPreview = true;
-          const previewSource = this.getPreviewSource();
           if (!(await this.loadPreviewFont(previewSource))) {
             this.showToast('字体预览加载失败', 'error');
           }
@@ -486,10 +634,11 @@
           return date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
         },
         copyCSS() {
-          if (!this.result || !this.result.url) return;
+          const res = this.currentResult;
+          if (!res || !res.url) return;
           const cssCode = `@font-face {
   font-family: 'MyFont';
-  src: url('${this.result.url}') format('${this.cssFormat(this.result.target_format)}');
+  src: url('${res.url}') format('${this.cssFormat(res.target_format)}');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -533,26 +682,30 @@
             console.error('加载历史记录失败:', err);
           }
         },
-        async addHistory(type, result) {
+        async addHistory(type, items) {
           if (!this.historyStore) return;
-          if ((result.output_size || 0) > 8 * 1024 * 1024) return;
-          const item = {
-            type: type,
-            output_id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
-            output_filename: result.output_filename,
-            source_format: result.source_format,
-            target_format: result.target_format,
-            input_size: result.input_size,
-            output_size: result.output_size,
-            elapsed_time: result.elapsed_time,
-            char_count: result.char_count,
-            compression_ratio: result.compression_ratio,
-            bytes: result.bytes,
-            url: result.url,
-            timestamp: new Date().toISOString()
-          };
+          const list = (Array.isArray(items) ? items : [items])
+            .filter(result => result && (result.output_size || 0) <= 8 * 1024 * 1024);
+          if (!list.length) return;
           try {
-            await this.historyStore.setItem(item.output_id, item);
+            for (const result of list) {
+              const item = {
+                type: type,
+                output_id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+                output_filename: result.output_filename,
+                source_format: result.source_format,
+                target_format: result.target_format,
+                input_size: result.input_size,
+                output_size: result.output_size,
+                elapsed_time: result.elapsed_time,
+                char_count: result.char_count,
+                compression_ratio: result.compression_ratio,
+                bytes: result.bytes,
+                url: result.url,
+                timestamp: new Date().toISOString()
+              };
+              await this.historyStore.setItem(item.output_id, item);
+            }
             await this.loadHistory();
           } catch (err) {
             console.error('保存历史记录失败:', err);
@@ -582,7 +735,10 @@
         },
         loadHistoryItem(item) {
           this.activeTab = item.type === 'compress' ? 'compress' : 'convert';
-          this.result = {
+          this.failed = [];
+          this.selectedResultIndex = 0;
+          this.results = [{
+            output_id: item.output_id,
             bytes: item.bytes ? new Uint8Array(item.bytes) : null,
             url: item.url,
             output_filename: item.output_filename,
@@ -592,7 +748,7 @@
             elapsed_time: item.elapsed_time,
             char_count: item.char_count,
             compression_ratio: item.compression_ratio
-          };
+          }];
           this.showToast('已加载历史记录', 'info');
         },
       },
