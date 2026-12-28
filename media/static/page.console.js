@@ -1767,7 +1767,7 @@
                   <div class="mp-track-box">
                     <div v-for="tr in localSubTracks" :key="'s' + tr.idx" class="mp-track-row" :class="{ 'is-drop': !trackState.subKeep[tr.idx] }">
                       <input type="checkbox" v-model="trackState.subKeep[tr.idx]" />
-                      <span class="mp-track-main" :title="subMeta.samples[tr.idx] ? tr.raw + '\n首句：' + subMeta.samples[tr.idx] : tr.raw">
+                      <span class="mp-track-main" :title="subMeta.samples[tr.idx] ? tr.raw + '\\n首句：' + subMeta.samples[tr.idx] : tr.raw">
                         {{ trackLabel(tr, 'sub') }}
                       </span>
                       <span v-if="subMeta.counts[tr.idx] !== undefined" class="mp-sub-cnt" :class="{ warn: subMeta.counts[tr.idx] === 0 }">
