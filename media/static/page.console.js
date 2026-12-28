@@ -200,6 +200,7 @@
     let crf = null;
     let cq = null;
     let gq = null;
+    let preset = '';
     let vf = '';
     let ar = 0;
     let ac = 0;
@@ -221,6 +222,7 @@
       else if (a === '-crf') { crf = parseFloat(next); i++; }
       else if (a === '-cq') { cq = parseFloat(next); i++; }
       else if (a === '-global_quality') { gq = parseFloat(next); i++; }
+      else if (a === '-preset') { preset = next.toLowerCase(); i++; }
       else if (a === '-vf' || a === '-filter:v') { vf = next; i++; }
       else if (a === '-ar') { ar = parseInt(next, 10) || 0; i++; }
       else if (a === '-ac') { ac = parseInt(next, 10) || 0; i++; }
@@ -283,6 +285,21 @@
         if (qVal !== null) {
           const refQ = dstAv1 ? 28 : (dstHevc ? (isHw ? 25 : 22) : (isHw ? 23 : 21));
           ratio *= Math.pow(2, (refQ - qVal) / 6);
+        }
+
+        // preset 对体积的近似系数（以 slow / p6 为基准）
+        if (preset) {
+          const swFactor = {
+            ultrafast: 1.65, superfast: 1.45, veryfast: 1.30,
+            faster: 1.22, fast: 1.16, medium: 1.09,
+            slow: 1.00, slower: 0.95, veryslow: 0.91,
+          };
+          const nvFactor = { p1: 1.25, p2: 1.18, p3: 1.12, p4: 1.06, p5: 1.03, p6: 1.00, p7: 0.97 };
+          const pf = isHw ? nvFactor[preset] : swFactor[preset];
+          if (pf) {
+            ratio *= pf;
+            notes.push(`preset ${preset}`);
+          }
         }
 
         const baseV = srcVideoBps || 4_000_000;
@@ -1405,6 +1422,56 @@
         };
       });
 
+      // ===== 快捷调整 -preset（联动命令与体积估算） =====
+      const SW_PRESETS = [
+        { val: 'ultrafast', speed: '最快 ~8×', size: '体积 +50%~100%', tip: '临时预览/粗剪' },
+        { val: 'veryfast', speed: '极快 ~4~5×', size: '体积 +25%~40%', tip: '赶时间快速出片' },
+        { val: 'fast', speed: '快 ~3×', size: '体积 +15%~20%', tip: '日常挂后台推荐' },
+        { val: 'medium', speed: '较快 ~2×', size: '体积 +8%~12%', tip: '速度/体积均衡' },
+        { val: 'slow', speed: '基准 1×', size: '体积基准', tip: '画质与体积最香' },
+        { val: 'slower', speed: '慢 ~0.5×', size: '体积 -3%~-8%', tip: '极限压体积' },
+      ];
+      const NV_PRESETS = [
+        { val: 'p1', speed: '最快', size: '体积 +20%~30%', tip: '最低延迟' },
+        { val: 'p3', speed: '极快', size: '体积 +10%~15%', tip: '速度优先' },
+        { val: 'p4', speed: '较快', size: '体积 +5%~8%', tip: '均衡' },
+        { val: 'p5', speed: '基准', size: '体积 +2%~4%', tip: '常用推荐' },
+        { val: 'p6', speed: '较慢', size: '体积基准', tip: '高质量推荐' },
+        { val: 'p7', speed: '最慢', size: '体积 -2%~-5%', tip: '极限画质' },
+      ];
+
+      const presetState = computed(() => {
+        const raw = activeCmdText.value || '';
+        const args = splitShellArgs(raw);
+        let cv = '';
+        let cur = '';
+        for (let i = 0; i < args.length; i++) {
+          const a = args[i];
+          const nx = i + 1 < args.length ? args[i + 1] : '';
+          if (a === '-c:v' || a === '-vcodec' || a === '-codec:v') { cv = nx.toLowerCase(); i++; }
+          else if (a === '-preset') { cur = nx.toLowerCase(); i++; }
+        }
+        if (cv === 'copy' || !cv) return null;
+        const isNv = /nvenc/.test(cv);
+        const isSw = /libx265|libx264/.test(cv);
+        if (!isNv && !isSw) return null;
+        const options = isNv ? NV_PRESETS : SW_PRESETS;
+        const activeMeta = options.find((o) => o.val === cur) || null;
+        return { cv, cur, options, activeMeta, isNv };
+      });
+
+      const setCmdPreset = (val) => {
+        const raw = activeCmdText.value || '';
+        if (!raw.trim()) return;
+        let next;
+        if (/-preset\s+\S+/i.test(raw)) {
+          next = raw.replace(/-preset\s+\S+/i, `-preset ${val}`);
+        } else {
+          next = raw.replace(/(-(?:c:v|vcodec|codec:v)\s+\S+)/i, `$1 -preset ${val}`);
+        }
+        activeCmdText.value = next;
+      };
+
       const logText = computed(() => logs.value.join('\n'));
       const isBusy = computed(() => (isLocal.value ? localRunning.value : queueState.running));
 
@@ -1417,7 +1484,7 @@
         pickLocalFiles, pickLocalSave, moveLocalFile, removeLocalFile, clearLocalFiles,
         activeCmdText, logs, logText, progressLine, progressInfo, localResult, revealResult, copyResultPath, useLocalResultAsInput, outputs, previewItem, lastExit, lastKilled,
         WASM_TEMPLATES, detectedOutputs, queueState, localRunning, isBusy,
-        sizeEst, sampling, sampleEstimate, runSampleEstimate,
+        sizeEst, sampling, sampleEstimate, runSampleEstimate, presetState, setCmdPreset,
         addFiles, moveFile, removeFile, clearFiles, applyWasmTemplate, run, cancelLocal, useAsInput,
         formatBytes, formatDuration,
         csCategories: cs.CATEGORIES, csCat, csQuery, csInputName, csUseTimestamp, audioGuideOpen,
@@ -1632,6 +1699,28 @@
                 :hint="isLocal ? '可从下方常见命令一键填入' : '产物请写到 /output/xxx'">
                 <textarea v-model="activeCmdText" rows="7" class="input mp-mono-ta" spellcheck="false"></textarea>
               </mp-field>
+
+              <div v-if="presetState" class="mp-preset-bar">
+                <div class="mp-preset-hd">
+                  <span>编码 preset</span>
+                  <span v-if="presetState.activeMeta" class="mp-preset-cur">
+                    {{ presetState.activeMeta.speed }} · {{ presetState.activeMeta.size }}
+                  </span>
+                  <span v-else-if="presetState.cur" class="mp-preset-cur">当前：{{ presetState.cur }}</span>
+                  <span v-else class="mp-preset-cur">未显式指定（点选添加）</span>
+                </div>
+                <div class="mp-presets mp-preset-chips">
+                  <button v-for="o in presetState.options" :key="o.val" type="button"
+                    class="chip" :class="{ on: presetState.cur === o.val }"
+                    :title="o.speed + ' · ' + o.size + '（' + o.tip + '）'"
+                    @click="setCmdPreset(o.val)">
+                    {{ o.val }}
+                  </button>
+                </div>
+                <div v-if="presetState.activeMeta" class="mp-preset-tip">
+                  💡 {{ presetState.activeMeta.tip }}（相对 {{ presetState.isNv ? 'p6' : 'slow' }} 基准）
+                </div>
+              </div>
 
               <div v-if="isLocal" class="mp-out-pick">
                 <div class="mp-out-pick-row">
