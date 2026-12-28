@@ -366,7 +366,6 @@
         var ratio = bytes.byteLength ? ((1 - outputBytes.length / bytes.byteLength) * 100).toFixed(2) : '0';
         return makeResult(output, bytes.byteLength, sourceFormat, targetFormat, {
           originalFilename: fileData.name,
-          suffix: '_subset',
           mimeType: mimeType(targetFormat),
           charCount: uniqueChars.length,
           compressionRatio: Number(ratio),
