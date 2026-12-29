@@ -779,34 +779,35 @@ function printPreviewContent(templateCSS) {
   const printStyles = `
     @page {
       size: A4;
-      margin: ${bg ? '0' : '10mm 10mm'};
-    }
-    @media print {
-      html, body {
-        width: 210mm;
-        height: 297mm;
-      }
-      body {
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-        color-adjust: exact;
-      }
+      margin: 0;
     }
     html, body {
       font-family: 'Microsoft YaHei', sans-serif;
       background: ${bg || '#fff'};
       margin: 0;
-    }
-    body {
-      padding: ${bg ? '10mm' : '0'};
-      box-sizing: border-box;
+      padding: 0;
     }
     .preview-content {
-      padding: 0 26px;
       line-height: 1.8;
     }
     ${templateCSS}
     ${allStyles.join('\n')}
+    @media print {
+      html, body {
+        width: auto;
+        height: auto;
+        margin: 0;
+        padding: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        color-adjust: exact;
+      }
+      .preview-content {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 20px 24px;
+      }
+    }
   `;
   
   iframeDoc.open();
