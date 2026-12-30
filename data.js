@@ -12,7 +12,7 @@ window.config = {
       name: '开发工具',
       list: [
         { name: '工具函数', short: '函数', url: './utils/index.html', color: '#6A5ACD' },
-        { name: 'DAPPS', short: 'APPS', url: 'http://home.199311.xyz:40003', color: '#2ca55f' },
+        { name: 'DAPPS', short: 'APPS', url: 'https://home.199311.xyz:40003', color: '#2ca55f' },
         { name: '在线调色板', short: '调色', url: './color/index.html', color: '#F08080' },
         { name: '渐变色', short: '渐变色', url: './grad/index.html', color: '#1a7690' },
         { name: 'CSS三角', short: '三角', url: './border/index.html', color: '#20B2AA' },
