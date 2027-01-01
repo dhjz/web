@@ -38,6 +38,7 @@
       enableLiveAutocompletion: true, // 启用实时自动完成功能 （比如：智能代码提示）
       enableBasicAutocompletion: true, // 启用基本自动完成功能
       keyboardHandler: 'ace/keyboard/vscode',
+      showPrintMargin: false, // 隐藏打印边距参考线
     });
     editor.session.on('change', () => { localStorage.setItem('ace_code', editor.getValue())});
     let txt = Object.fromEntries(new URLSearchParams(location.search)).s
