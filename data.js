@@ -1,3 +1,9 @@
+window.sources = [
+  { name: 'edge', url: 'https://u.199311.xyz/' },
+  { name: 'CLDFR', url: 'https://util.199311.xyz/' },
+  { name: 'Vercel', url: 'https://utils.199311.xyz' },
+  { name: 'nety', url: 'https://web.199311.xyz/' },
+]
 window.config = {
   searchs: [
     { name: '百度', url: 'https://www.baidu.com/s?ie=utf8&oe=utf8&wd=%s', color: '#3377FF' },

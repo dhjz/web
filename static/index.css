@@ -17,6 +17,7 @@ header { display: flex; justify-content: space-between; align-items: center; pad
 .search-select { padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px; margin-right: 10px; background-color: #f9f9f9; cursor: pointer; outline: none; transition: border-color 0.3s ease; }
 .search-input { flex: 1; padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px; outline: none; transition: border-color 0.3s ease; }
 .search-git { width: 23.5%; flex: none; margin-left: 10px; }
+.source-select { margin-left: 10px; margin-right: 0; width: 90px; padding: 8px 4px;}
 .search-input:focus { border-color: #4CAF50; }
 .search-button { padding: 8px 10px; background-color: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; margin-left: 8px; transition: background-color 0.3s ease; white-space: nowrap; }
 .search-button.danger { background-color: #F56C6C !important; }
@@ -71,8 +72,9 @@ body.dark-mode .site-list .site-item { background-color: transparent; box-shadow
   .site-icon { width: 42px; height: 42px; font-size: 0.7em; }
   .site-name { font-size: 0.7em; }
   .search-select, .search-input, .search-button { padding: 5px 3px; font-size: 0.7em; }
-  header { display: block; }
-  .search-git { width: 100%; flex: none; margin: 8px 0 0; }
-  header { padding: 10px 8px; }
+  header { display: flex; flex-wrap: wrap; padding: 10px 8px; }
+  .search-container { flex: 1 1 100%; }
+  .search-git { width: auto; flex: 1; min-width: 0; margin: 8px 0 0; }
+  .source-select { width: auto; flex: none; margin: 8px 0 0 8px; }
   footer { margin-top: 20px; padding-top: 10px; font-size: 0.8em; }
 }

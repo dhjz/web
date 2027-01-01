@@ -7,6 +7,11 @@ const app = {
             searchQuery: '',
             selectedSearchEngine: localStorage.getItem('lastSearch') || config.searchs[0].url,
             config: window.config || JSON.parse(localStorage.getItem('dweb-config') || '{}'),
+            sources: window.sources || [],
+            selectedSource: localStorage.getItem('lastSource') || '',
+            measuring: false,
+            sourceLatency: {},
+            origSites: [],
             searchItem: {},
             linkList: JSON.parse(localStorage.getItem('linkList') || '[]') || [],
         };
@@ -24,8 +29,61 @@ const app = {
         if (this.isDarkMode) document.body.classList.add('dark-mode');
         this.searchChange()
         this.initDtab()
+        this.origSites = JSON.parse(JSON.stringify(this.config.sites || []))
+        if (this.selectedSource) this.applySource()
     },
     methods: {
+        sourceChange() {
+            if (this.selectedSource) {
+                localStorage.setItem('lastSource', this.selectedSource)
+            } else {
+                localStorage.removeItem('lastSource')
+            }
+            this.applySource()
+        },
+        applySource() {
+            const base = (this.selectedSource || '').replace(/\/+$/, '');
+            (this.config.sites || []).forEach((category, ci) => {
+                (category.list || []).forEach((site, si) => {
+                    const raw = this.origSites[ci] && this.origSites[ci].list[si] ? this.origSites[ci].list[si].url : site.url;
+                    site.url = base && raw.indexOf('./') === 0
+                        ? base + '/' + raw.replace(/^\.\/+/, '')
+                        : raw;
+                });
+            });
+        },
+        latencyText(url) {
+            const ms = this.sourceLatency[url];
+            if (ms === undefined) return '';
+            return ms < 0 ? ' (超时)' : ` (${ms}ms)`;
+        },
+        measureSources() {
+            if (this.measuring) return;
+            this.measuring = true;
+            const ts = Date.now();
+            const jobs = this.sources.map(source => {
+                const base = (source.url || '').replace(/\/+$/, '');
+                const url = `${base}/init.jpg?_=${ts}`;
+                const start = performance.now();
+                const done = ms => {
+                    this.sourceLatency = { ...this.sourceLatency, [source.url]: ms };
+                };
+                return fetch(url, { cache: 'no-store' })
+                    .then(res => {
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                        return res.blob();
+                    })
+                    .then(() => Promise.resolve(done(Math.round(performance.now() - start))))
+                    .catch(() => new Promise(resolve => {
+                        const img = new Image();
+                        const s = performance.now();
+                        img.onload = () => { done(Math.round(performance.now() - s)); resolve(); };
+                        img.onerror = () => { done(-1); resolve(); };
+                        img.src = url;
+                    }));
+            });
+            Promise.all(jobs).finally(() => { this.measuring = false; });
+        },
         initDtab() {
             fetch('https://www.199311.xyz/dtab.json').then(res => res.json()).then(data => {
                 this.linkList = data.linkList || [];
